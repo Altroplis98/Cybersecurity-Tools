@@ -1,0 +1,3 @@
+# Scripts run on Linux (Pwnbox / Kali): always LF, even when edited on Windows.
+*.sh text eol=lf
+*.py text eol=lf

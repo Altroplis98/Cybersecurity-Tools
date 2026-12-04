@@ -14,6 +14,18 @@ Each one is then built, reviewed and documented so it's useful on real engagemen
 
 ---
 
+## ⚡ Quick install (HTB Pwnbox / Kali / Parrot)
+
+```bash
+curl -sSL https://raw.githubusercontent.com/Altroplis98/Cybersecurity-Tools/main/setup.sh | bash
+export PATH="$HOME/.local/bin:$PATH"     # or open a new terminal
+```
+
+This clones the repo to `~/tools` and makes every tool executable. It links each tool as a command (`autorecon_lite`, `exposure_mapper`), adds missing Python modules, and lists any external tools you don't have.
+Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOOLS_BIN`, `TOOLS_BRANCH`.
+
+---
+
 ## 🧰 Tools
 
 | Tool | Side | What it does | Version | Status |
@@ -46,6 +58,7 @@ See a [sample report](exposure_mapper/sample_report/) built from fictional demo 
 ```
 Cybersecurity-Tools/
 ├── README.md
+├── setup.sh                   # one-line installer for Pwnbox / Kali / Parrot
 ├── autorecon_lite/
 │   ├── autorecon_lite.py      # HTB/CPTS recon orchestrator (Kali/Parrot)
 │   └── README.md
