@@ -1,0 +1,2877 @@
+{
+  "meta": {
+    "org": "Acme Manufacturing (DEMO)",
+    "domains": [
+      "acme-demo.test"
+    ],
+    "cidrs": [],
+    "mode": "demo",
+    "version": "1.1.1",
+    "started": "2026-12-04 00:45",
+    "finished": "2026-12-04 00:45",
+    "duration_s": 0.0,
+    "discovery": "seed domains, Certificate Transparency, DNS wordlist",
+    "ports": "default",
+    "limitations": [
+      "Point-in-time snapshot from one vantage point; firewalls/geo-blocking may hide or alter services.",
+      "Only the curated port list was checked (TCP connect). UDP services (IKE 500/4500, SNMP 161, DNS) are not scanned in v1.",
+      "Subdomain discovery relies on Certificate Transparency and a wordlist; hosts without public certificates or guessable names may be missed.",
+      "Vulnerability matches are banner/version based and must be validated: Linux distributions often backport fixes without changing version strings.",
+      "VPN/edge appliances rarely disclose firmware versions; verify patch level against vendor advisories and CISA KEV.",
+      "Hosts on shared CDN/SaaS infrastructure (CNAME, Cloudflare ranges or CDN reverse DNS) were limited to web checks to avoid scanning third-party tenants.",
+      "Non-public addresses found in public DNS are reported but never scanned. IPv6 is scanned only with --ipv6.",
+      "Single TCP connect attempt per port; transient loss can cause misses. Hosts answering on >80% of ports are treated as tarpits.",
+      "v2: Shodan/Censys enrichment will add historical services, non-standard ports, ASN/netblock discovery and vendor firmware versions."
+    ],
+    "engagement_id": "",
+    "approved_by": "",
+    "operator": "demo",
+    "baseline": "",
+    "flags": {
+      "domains_file": null,
+      "authorized": false,
+      "passive": false,
+      "ports": "default",
+      "wordlist": null,
+      "no_brute": false,
+      "no_ct": false,
+      "no_web_checks": false,
+      "auth_checks": false,
+      "no_m365": false,
+      "no_feeds": false,
+      "baseline": null,
+      "engagement_id": "",
+      "approved_by": "",
+      "no_legacy_tls": false,
+      "only_owned_ips": false,
+      "exclude": [],
+      "ipv6": false,
+      "resolver": null,
+      "threads": 50,
+      "timeout": 2.0,
+      "dns_timeout": 4.0,
+      "max_hosts": 2000,
+      "max_ips": 4096,
+      "max_vhosts": 4,
+      "service_budget": 90,
+      "out": "/tmp/final",
+      "demo": true,
+      "quiet": true
+    },
+    "threat_feeds": "offline built-in flags"
+  },
+  "summary": {
+    "severity": {
+      "critical": 11,
+      "high": 15,
+      "medium": 14,
+      "low": 13,
+      "info": 2
+    },
+    "priority": {
+      "P1": 10,
+      "P2": 8,
+      "P3": 19,
+      "P4": 16
+    },
+    "score": 60,
+    "grade": "F",
+    "narrative": [
+      "10 priority-1 exposure(s) need remediation within 7 days, led by: Internet-exposed OT protocol (Modbus); Redis unauthenticated access; Jenkins CLI arbitrary file read -> RCE (CVE-2024-23897).",
+      "4 finding(s) match vulnerabilities CISA lists as actively exploited (pending version validation); 1 industrial-control (OT/ICS) service(s) answer from the internet; 3 VPN/edge or high-value application portal(s) are internet-facing and must be kept on current firmware.",
+      "Ask of leadership: approve emergency change windows for P1 items and confirm owners for each affected asset."
+    ],
+    "hostnames": 17,
+    "live_hosts": 15,
+    "ips": 12,
+    "services": 20,
+    "edge_count": 3,
+    "ot_exposures": 1,
+    "critical_validated": 8,
+    "validated": 43,
+    "needs_validation": 12,
+    "certs_expiring_30": 2,
+    "certs_expired": 1,
+    "kev_findings": 4,
+    "new": 55,
+    "recurring": 0,
+    "fixed": [],
+    "categories": {
+      "Certificate": 8,
+      "Vulnerable Version": 7,
+      "Web Misconfiguration": 7,
+      "Exposed Service": 5,
+      "End-of-Life Software": 4,
+      "Information Disclosure": 4,
+      "Exposed Admin Interface": 3,
+      "Remote Access / Edge": 3,
+      "DNS & Email": 3,
+      "Unauthenticated Access": 2,
+      "Sensitive Exposure": 2,
+      "Subdomain Takeover": 2,
+      "Asset Hygiene": 2,
+      "OT / ICS Exposure": 1,
+      "High-Value Application": 1,
+      "TLS Configuration": 1
+    },
+    "actions": [
+      {
+        "title": "Internet-exposed OT protocol (Modbus)",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 80,
+        "count": 1,
+        "recommendation": "Remove internet exposure now (firewall / segmentation); require VPN + jump host for remote OT access; check for unauthorized changes.",
+        "assets": [
+          "203.0.113.60:502 (plant-hmi.acme-demo.test)"
+        ],
+        "kev": false,
+        "validated": true,
+        "sla_days": 7
+      },
+      {
+        "title": "Redis unauthenticated access",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 70,
+        "count": 1,
+        "recommendation": "Remove internet exposure and enable authentication immediately; review the host for compromise.",
+        "assets": [
+          "203.0.113.42:6379 (staging.acme-demo.test)"
+        ],
+        "kev": false,
+        "validated": true,
+        "sla_days": 7
+      },
+      {
+        "title": "Jenkins CLI arbitrary file read -> RCE (CVE-2024-23897)",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 63,
+        "count": 1,
+        "recommendation": "Upgrade Jenkins to 2.442+ / LTS 2.426.3+ and remove internet exposure.",
+        "assets": [
+          "203.0.113.41:8080 (jenkins.acme-demo.test)"
+        ],
+        "kev": true,
+        "validated": false,
+        "sla_days": 7
+      },
+      {
+        "title": "Exposed RDP",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 60,
+        "count": 1,
+        "recommendation": "Remove internet exposure for RDP: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+        "assets": [
+          "203.0.113.21:3389 (remote.acme-demo.test)"
+        ],
+        "kev": false,
+        "validated": true,
+        "sla_days": 7
+      },
+      {
+        "title": "Exposed VNC",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 60,
+        "count": 1,
+        "recommendation": "Remove internet exposure for VNC: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+        "assets": [
+          "203.0.113.60:5900 (plant-hmi.acme-demo.test)"
+        ],
+        "kev": false,
+        "validated": true,
+        "sla_days": 7
+      },
+      {
+        "title": "Exposed .env file",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 60,
+        "count": 1,
+        "recommendation": "Remove the file/endpoint or block it at the web server; rotate any exposed secrets.",
+        "assets": [
+          "https://dev.acme-demo.test:443/.env"
+        ],
+        "kev": false,
+        "validated": true,
+        "sla_days": 7
+      },
+      {
+        "title": "Anonymous FTP login",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 60,
+        "count": 1,
+        "recommendation": "Remove internet exposure and enable authentication immediately; review the host for compromise.",
+        "assets": [
+          "203.0.113.50:21 (ftp.acme-demo.test)"
+        ],
+        "kev": false,
+        "validated": true,
+        "sla_days": 7
+      },
+      {
+        "title": "Apache 2.4.49 path traversal / RCE (CVE-2021-41773)",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 55,
+        "count": 1,
+        "recommendation": "Upgrade Apache httpd to the current 2.4.x release immediately.",
+        "assets": [
+          "203.0.113.40:443 (dev.acme-demo.test)"
+        ],
+        "kev": true,
+        "validated": false,
+        "sla_days": 7
+      },
+      {
+        "title": "Apache 2.4.49/2.4.50 path traversal / RCE (CVE-2021-42013)",
+        "severity": "critical",
+        "priority": "P1",
+        "score": 55,
+        "count": 1,
+        "recommendation": "Upgrade Apache httpd to the current 2.4.x release immediately.",
+        "assets": [
+          "203.0.113.40:443 (dev.acme-demo.test)"
+        ],
+        "kev": true,
+        "validated": false,
+        "sla_days": 7
+      },
+      {
+        "title": "Apache mod_rewrite output escaping flaw (CVE-2024-38475)",
+        "severity": "high",
+        "priority": "P1",
+        "score": 40,
+        "count": 1,
+        "recommendation": "Upgrade Apache httpd to 2.4.60+.",
+        "assets": [
+          "203.0.113.40:443 (dev.acme-demo.test)"
+        ],
+        "kev": true,
+        "validated": false,
+        "sla_days": 7
+      },
+      {
+        "title": "Exposed MSSQL",
+        "severity": "critical",
+        "priority": "P2",
+        "score": 50,
+        "count": 1,
+        "recommendation": "Remove internet exposure for MSSQL: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+        "assets": [
+          "203.0.113.51:1433 (db-reports.acme-demo.test)"
+        ],
+        "kev": false,
+        "validated": true,
+        "sla_days": 30
+      },
+      {
+        "title": "Exposed SMB",
+        "severity": "critical",
+        "priority": "P2",
+        "score": 50,
+        "count": 1,
+        "recommendation": "Remove internet exposure for SMB: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+        "assets": [
+          "203.0.113.51:445 (db-reports.acme-demo.test)"
+        ],
+        "kev": false,
+        "validated": true,
+        "sla_days": 30
+      }
+    ],
+    "assets": [
+      {
+        "asset": "203.0.113.60:502",
+        "class": "OT/ICS",
+        "score": 80,
+        "priority": "P1",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "Modbus (502/tcp) reachable from the internet - protocol confirmed"
+        ],
+        "hostnames": [
+          "plant-hmi.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.42:6379",
+        "class": "Data store",
+        "score": 70,
+        "priority": "P1",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "Redis unauthenticated access"
+        ],
+        "hostnames": [
+          "staging.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.41:8080",
+        "class": "DevOps / admin",
+        "score": 63,
+        "priority": "P1",
+        "findings": 2,
+        "kev": 1,
+        "titles": [
+          "Jenkins CLI arbitrary file read -> RCE (CVE-2024-23897) [CISA KEV]",
+          "Administrative interface exposed: Jenkins"
+        ],
+        "hostnames": [
+          "jenkins.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.40:443",
+        "class": "Web",
+        "score": 60,
+        "priority": "P1",
+        "findings": 12,
+        "kev": 3,
+        "titles": [
+          "Exposed .env file",
+          "Apache 2.4.49 path traversal / RCE (CVE-2021-41773) [CISA KEV]",
+          "Apache 2.4.49/2.4.50 path traversal / RCE (CVE-2021-42013) [CISA KEV]",
+          "Apache mod_rewrite output escaping flaw (CVE-2024-38475) [CISA KEV]"
+        ],
+        "hostnames": [
+          "dev.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.21:3389",
+        "class": "Remote admin",
+        "score": 60,
+        "priority": "P1",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "RDP (3389/tcp) exposed to the internet"
+        ],
+        "hostnames": [
+          "remote.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.60:5900",
+        "class": "Remote admin",
+        "score": 60,
+        "priority": "P1",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "VNC (5900/tcp) exposed to the internet"
+        ],
+        "hostnames": [
+          "plant-hmi.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.50:21",
+        "class": "Web",
+        "score": 60,
+        "priority": "P1",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "Anonymous FTP login"
+        ],
+        "hostnames": [
+          "ftp.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.51:1433",
+        "class": "Data store",
+        "score": 50,
+        "priority": "P2",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "MSSQL (1433/tcp) exposed to the internet"
+        ],
+        "hostnames": [
+          "db-reports.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.51:445",
+        "class": "Data store",
+        "score": 50,
+        "priority": "P2",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "SMB (445/tcp) exposed to the internet"
+        ],
+        "hostnames": [
+          "db-reports.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "promo.acme-demo.test",
+        "class": "Web",
+        "score": 45,
+        "priority": "P2",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "Possible subdomain takeover (azurewebsites.net)"
+        ]
+      },
+      {
+        "asset": "203.0.113.20:443",
+        "class": "Edge / remote access",
+        "score": 40,
+        "priority": "P2",
+        "findings": 4,
+        "kev": 0,
+        "titles": [
+          "TLS certificate expires within 14 days",
+          "Internet-facing Fortinet FortiGate SSL-VPN portal - verify patch level",
+          "Legacy TLS supported (TLSv1.1)",
+          "HSTS header missing"
+        ],
+        "hostnames": [
+          "vpn.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.21:443",
+        "class": "Edge / remote access",
+        "score": 40,
+        "priority": "P2",
+        "findings": 4,
+        "kev": 0,
+        "titles": [
+          "Internet-facing Microsoft RD Web / RD Gateway portal - verify patch level",
+          "IIS version implies end-of-life Windows Server (2012 R2 or older)",
+          "Software version disclosed in HTTP responses",
+          "HSTS header missing"
+        ],
+        "hostnames": [
+          "remote.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.20:10443",
+        "class": "Edge / remote access",
+        "score": 40,
+        "priority": "P2",
+        "findings": 3,
+        "kev": 0,
+        "titles": [
+          "Administrative interface exposed: Fortinet admin",
+          "Self-signed certificate",
+          "HSTS header missing"
+        ],
+        "hostnames": [
+          "vpn.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.55:443",
+        "class": "Data store",
+        "score": 35,
+        "priority": "P3",
+        "findings": 2,
+        "kev": 0,
+        "titles": [
+          "Internet-facing Progress MOVEit Transfer",
+          "Internal IP disclosed via F5 BIG-IP persistence cookie"
+        ],
+        "hostnames": [
+          "files.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.40:22",
+        "class": "Remote admin",
+        "score": 35,
+        "priority": "P3",
+        "findings": 2,
+        "kev": 0,
+        "titles": [
+          "OpenSSH 'regreSSHion' unauthenticated RCE (CVE-2024-6387)",
+          "SSH (22/tcp) exposed to the internet"
+        ],
+        "hostnames": [
+          "dev.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.30:443",
+        "class": "Identity / messaging",
+        "score": 25,
+        "priority": "P3",
+        "findings": 4,
+        "kev": 0,
+        "titles": [
+          "End-of-life Microsoft Exchange (2013/2016/2019 support ended; SE is current)",
+          "TLS certificate expires within 30 days",
+          "Certificate hostname mismatch",
+          "Administrative interface exposed: Outlook Web Access"
+        ],
+        "hostnames": [
+          "mail.acme-demo.test",
+          "owa.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "203.0.113.10:443",
+        "class": "Web",
+        "score": 15,
+        "priority": "P3",
+        "findings": 2,
+        "kev": 0,
+        "titles": [
+          "nginx resolver off-by-one (CVE-2021-23017)",
+          "Software version disclosed in HTTP responses"
+        ],
+        "hostnames": [
+          "acme-demo.test",
+          "www.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "acme-demo.test",
+        "class": "Identity / messaging",
+        "score": 13,
+        "priority": "P4",
+        "findings": 3,
+        "kev": 0,
+        "titles": [
+          "Microsoft 365 sign-in federated to sts.acme-demo.test",
+          "DMARC policy is monitor-only (p=none)",
+          "No CAA record"
+        ]
+      },
+      {
+        "asset": "203.0.113.42:443",
+        "class": "Web",
+        "score": 10,
+        "priority": "P4",
+        "findings": 5,
+        "kev": 0,
+        "titles": [
+          "Self-signed certificate",
+          "Weak RSA key (1024-bit)",
+          "Weak certificate signature (SHA1)",
+          "Default web server page (IIS default page)"
+        ],
+        "hostnames": [
+          "staging.acme-demo.test"
+        ]
+      },
+      {
+        "asset": "intranet.acme-demo.test",
+        "class": "Web",
+        "score": 3,
+        "priority": "P4",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "Internal IP address published in public DNS"
+        ]
+      },
+      {
+        "asset": "old-blog.acme-demo.test",
+        "class": "Web",
+        "score": 0,
+        "priority": "P4",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "Dangling CNAME record"
+        ]
+      }
+    ],
+    "certs": [
+      {
+        "host": "dev.acme-demo.test",
+        "port": 443,
+        "ip": "203.0.113.40",
+        "subject_cn": "dev.acme-demo.test",
+        "issuer": "Let's Encrypt",
+        "not_after": "2026-11-22",
+        "days_left": -13,
+        "sans": [
+          "dev.acme-demo.test"
+        ],
+        "key": "RSA 2048",
+        "sig_alg": "sha256",
+        "protocol": "TLSv1.2",
+        "trusted": false,
+        "verify_error": "certificate has expired"
+      },
+      {
+        "host": "vpn.acme-demo.test",
+        "port": 443,
+        "ip": "203.0.113.20",
+        "subject_cn": "vpn.acme-demo.test",
+        "issuer": "DigiCert Inc",
+        "not_after": "2026-12-13",
+        "days_left": 8,
+        "sans": [
+          "vpn.acme-demo.test"
+        ],
+        "key": "RSA 2048",
+        "sig_alg": "sha256",
+        "protocol": "TLSv1.2",
+        "trusted": true,
+        "verify_error": ""
+      },
+      {
+        "host": "owa.acme-demo.test",
+        "port": 443,
+        "ip": "203.0.113.30",
+        "subject_cn": "mail.acme-demo.test",
+        "issuer": "DigiCert Inc",
+        "not_after": "2026-12-26",
+        "days_left": 21,
+        "sans": [
+          "mail.acme-demo.test"
+        ],
+        "key": "RSA 2048",
+        "sig_alg": "sha256",
+        "protocol": "TLSv1.2",
+        "trusted": false,
+        "verify_error": "Hostname mismatch, certificate is not valid for 'owa.acme-demo.test'."
+      },
+      {
+        "host": "www.acme-demo.test",
+        "port": 443,
+        "ip": "203.0.113.10",
+        "subject_cn": "www.acme-demo.test",
+        "issuer": "Let's Encrypt",
+        "not_after": "2027-02-03",
+        "days_left": 60,
+        "sans": [
+          "acme-demo.test",
+          "www.acme-demo.test"
+        ],
+        "key": "RSA 2048",
+        "sig_alg": "sha256",
+        "protocol": "TLSv1.3",
+        "trusted": true,
+        "verify_error": ""
+      },
+      {
+        "host": "shop.acme-demo.test",
+        "port": 443,
+        "ip": "198.51.100.5",
+        "subject_cn": "shop.acme-demo.test",
+        "issuer": "Let's Encrypt",
+        "not_after": "2027-02-12",
+        "days_left": 69,
+        "sans": [
+          "shop.acme-demo.test"
+        ],
+        "key": "RSA 2048",
+        "sig_alg": "sha256",
+        "protocol": "TLSv1.3",
+        "trusted": true,
+        "verify_error": ""
+      },
+      {
+        "host": "files.acme-demo.test",
+        "port": 443,
+        "ip": "203.0.113.55",
+        "subject_cn": "files.acme-demo.test",
+        "issuer": "DigiCert Inc",
+        "not_after": "2027-05-03",
+        "days_left": 149,
+        "sans": [
+          "files.acme-demo.test"
+        ],
+        "key": "RSA 2048",
+        "sig_alg": "sha256",
+        "protocol": "TLSv1.2",
+        "trusted": true,
+        "verify_error": ""
+      },
+      {
+        "host": "remote.acme-demo.test",
+        "port": 443,
+        "ip": "203.0.113.21",
+        "subject_cn": "remote.acme-demo.test",
+        "issuer": "DigiCert Inc",
+        "not_after": "2027-06-22",
+        "days_left": 199,
+        "sans": [
+          "remote.acme-demo.test"
+        ],
+        "key": "RSA 2048",
+        "sig_alg": "sha256",
+        "protocol": "TLSv1.2",
+        "trusted": true,
+        "verify_error": ""
+      },
+      {
+        "host": "vpn.acme-demo.test",
+        "port": 10443,
+        "ip": "203.0.113.20",
+        "subject_cn": "FortiGate",
+        "issuer": "Fortinet",
+        "not_after": "2028-01-08",
+        "days_left": 399,
+        "sans": [
+          "FortiGate"
+        ],
+        "key": "RSA 2048",
+        "sig_alg": "sha256",
+        "protocol": "TLSv1.2",
+        "trusted": false,
+        "verify_error": "self-signed certificate"
+      },
+      {
+        "host": "staging.acme-demo.test",
+        "port": 443,
+        "ip": "203.0.113.42",
+        "subject_cn": "localhost",
+        "issuer": "localhost",
+        "not_after": "2029-05-22",
+        "days_left": 899,
+        "sans": [
+          "localhost"
+        ],
+        "key": "RSA 1024",
+        "sig_alg": "sha1",
+        "protocol": "TLSv1.2",
+        "trusted": false,
+        "verify_error": "self-signed certificate"
+      }
+    ],
+    "edge": [
+      {
+        "asset": "203.0.113.20:443",
+        "hostnames": [
+          "vpn.acme-demo.test"
+        ],
+        "kind": "VPN / remote access",
+        "product": "Fortinet FortiGate SSL-VPN",
+        "url": "https://vpn.acme-demo.test:443/remote/login",
+        "evidence": "/remote/login -> HTTP 200, marker 'fgt_lang'",
+        "version": null
+      },
+      {
+        "asset": "203.0.113.21:443",
+        "hostnames": [
+          "remote.acme-demo.test"
+        ],
+        "kind": "VPN / remote access",
+        "product": "Microsoft RD Web / RD Gateway",
+        "url": "https://remote.acme-demo.test:443/RDWeb/",
+        "evidence": "/RDWeb/ -> HTTP 200, marker 'rdweb'",
+        "version": null
+      },
+      {
+        "asset": "203.0.113.55:443",
+        "hostnames": [
+          "files.acme-demo.test"
+        ],
+        "kind": "High-value application",
+        "product": "Progress MOVEit Transfer",
+        "url": "https://files.acme-demo.test:443/human.aspx",
+        "evidence": "root page marker 'moveit'",
+        "severity": "high",
+        "note": "e.g. CVE-2023-34362 (KEV)"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "severity": "critical",
+      "category": "OT / ICS Exposure",
+      "asset": "203.0.113.60:502 (plant-hmi.acme-demo.test)",
+      "title": "Modbus (502/tcp) reachable from the internet - protocol confirmed",
+      "detail": "OT/ICS protocol with no authentication; direct process control. Attackers can read or change process values directly.",
+      "recommendation": "Remove internet exposure now (firewall / segmentation); require VPN + jump host for remote OT access; check for unauthorized changes.",
+      "evidence": "Modbus device identification reply Schneider Electric BMX P34 2020",
+      "refs": [],
+      "confidence": "high",
+      "group": "Internet-exposed OT protocol (Modbus)",
+      "validated": true,
+      "svc_key": "203.0.113.60:502",
+      "asset_class": "OT/ICS",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.IR-01, ID.AM-03",
+      "cis": "CIS 12.2, 13.4",
+      "priority_score": 80,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-A1712547",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Unauthenticated Access",
+      "asset": "203.0.113.42:6379 (staging.acme-demo.test)",
+      "title": "Redis unauthenticated access",
+      "detail": "Redis is reachable from the internet and accepts requests without authentication.",
+      "recommendation": "Remove internet exposure and enable authentication immediately; review the host for compromise.",
+      "evidence": "6379/tcp open; PING -> +PONG",
+      "refs": [],
+      "confidence": "high",
+      "group": "Redis unauthenticated access",
+      "validated": true,
+      "svc_key": "203.0.113.42:6379",
+      "asset_class": "Data store",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.AA-05, PR.PS-01",
+      "cis": "CIS 4.1, 6.1",
+      "priority_score": 70,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-93E3EC54",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Vulnerable Version",
+      "asset": "203.0.113.41:8080 (jenkins.acme-demo.test)",
+      "title": "Jenkins CLI arbitrary file read -> RCE (CVE-2024-23897) [CISA KEV]",
+      "detail": "Jenkins 2.401.1 detected via HTTP headers (jenkins).",
+      "recommendation": "Upgrade Jenkins to 2.442+ / LTS 2.426.3+ and remove internet exposure.",
+      "evidence": "X-Jenkins: 2.401.1",
+      "refs": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-23897",
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "confidence": "medium (banner-based)",
+      "group": "Jenkins CLI arbitrary file read -> RCE (CVE-2024-23897)",
+      "validated": false,
+      "svc_key": "203.0.113.41:8080",
+      "asset_class": "DevOps / admin",
+      "cves": [
+        "CVE-2024-23897"
+      ],
+      "kev": true,
+      "epss": null,
+      "csf": "ID.RA-01, PR.PS-02",
+      "cis": "CIS 7.1, 7.4, 7.7",
+      "priority_score": 63,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-A91DF942",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Exposed Service",
+      "asset": "203.0.113.21:3389 (remote.acme-demo.test)",
+      "title": "RDP (3389/tcp) exposed to the internet",
+      "detail": "Top ransomware initial-access vector; place behind VPN or RD Gateway with MFA.",
+      "recommendation": "Remove internet exposure for RDP: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+      "evidence": "TCP port open",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed RDP",
+      "validated": true,
+      "svc_key": "203.0.113.21:3389",
+      "asset_class": "Remote admin",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.IR-01, ID.AM-03",
+      "cis": "CIS 4.4, 12.2",
+      "priority_score": 60,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-EE780C35",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Exposed Service",
+      "asset": "203.0.113.60:5900 (plant-hmi.acme-demo.test)",
+      "title": "VNC (5900/tcp) exposed to the internet",
+      "detail": "Remote desktop, often weak or no authentication.",
+      "recommendation": "Remove internet exposure for VNC: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+      "evidence": "RFB 003.008",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed VNC",
+      "validated": true,
+      "svc_key": "203.0.113.60:5900",
+      "asset_class": "Remote admin",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.IR-01, ID.AM-03",
+      "cis": "CIS 4.4, 12.2",
+      "priority_score": 60,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-E0559820",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Sensitive Exposure",
+      "asset": "https://dev.acme-demo.test:443/.env",
+      "title": "Exposed .env file",
+      "detail": "Sensitive file or diagnostic endpoint publicly reachable.",
+      "recommendation": "Remove the file/endpoint or block it at the web server; rotate any exposed secrets.",
+      "evidence": "HTTP 200, body matched 'DB_PASSWORD='",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed .env file",
+      "validated": true,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-01, PR.PS-01",
+      "cis": "CIS 3.3, 16.7",
+      "priority_score": 60,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-1A4E82D5",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Unauthenticated Access",
+      "asset": "203.0.113.50:21 (ftp.acme-demo.test)",
+      "title": "Anonymous FTP login",
+      "detail": "FTP is reachable from the internet and accepts requests without authentication.",
+      "recommendation": "Remove internet exposure and enable authentication immediately; review the host for compromise.",
+      "evidence": "21/tcp open; 230 Login successful.",
+      "refs": [],
+      "confidence": "high",
+      "group": "Anonymous FTP login",
+      "validated": true,
+      "svc_key": "203.0.113.50:21",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.AA-05, PR.PS-01",
+      "cis": "CIS 4.1, 6.1",
+      "priority_score": 60,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-3A0D256A",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Vulnerable Version",
+      "asset": "203.0.113.40:443 (dev.acme-demo.test)",
+      "title": "Apache 2.4.49 path traversal / RCE (CVE-2021-41773) [CISA KEV]",
+      "detail": "Apache httpd 2.4.49 detected via HTTP headers (dev).",
+      "recommendation": "Upgrade Apache httpd to the current 2.4.x release immediately.",
+      "evidence": "Server: Apache/2.4.49 (Unix)",
+      "refs": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-41773",
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "confidence": "medium (banner-based)",
+      "group": "Apache 2.4.49 path traversal / RCE (CVE-2021-41773)",
+      "validated": false,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [
+        "CVE-2021-41773"
+      ],
+      "kev": true,
+      "epss": null,
+      "csf": "ID.RA-01, PR.PS-02",
+      "cis": "CIS 7.1, 7.4, 7.7",
+      "priority_score": 55,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-563A7A58",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Vulnerable Version",
+      "asset": "203.0.113.40:443 (dev.acme-demo.test)",
+      "title": "Apache 2.4.49/2.4.50 path traversal / RCE (CVE-2021-42013) [CISA KEV]",
+      "detail": "Apache httpd 2.4.49 detected via HTTP headers (dev).",
+      "recommendation": "Upgrade Apache httpd to the current 2.4.x release immediately.",
+      "evidence": "Server: Apache/2.4.49 (Unix)",
+      "refs": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-42013",
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "confidence": "medium (banner-based)",
+      "group": "Apache 2.4.49/2.4.50 path traversal / RCE (CVE-2021-42013)",
+      "validated": false,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [
+        "CVE-2021-42013"
+      ],
+      "kev": true,
+      "epss": null,
+      "csf": "ID.RA-01, PR.PS-02",
+      "cis": "CIS 7.1, 7.4, 7.7",
+      "priority_score": 55,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-5045ED86",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Vulnerable Version",
+      "asset": "203.0.113.40:443 (dev.acme-demo.test)",
+      "title": "Apache mod_rewrite output escaping flaw (CVE-2024-38475) [CISA KEV]",
+      "detail": "Apache httpd 2.4.49 detected via HTTP headers (dev).",
+      "recommendation": "Upgrade Apache httpd to 2.4.60+.",
+      "evidence": "Server: Apache/2.4.49 (Unix)",
+      "refs": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-38475",
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "confidence": "medium (banner-based)",
+      "group": "Apache mod_rewrite output escaping flaw (CVE-2024-38475)",
+      "validated": false,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [
+        "CVE-2024-38475"
+      ],
+      "kev": true,
+      "epss": null,
+      "csf": "ID.RA-01, PR.PS-02",
+      "cis": "CIS 7.1, 7.4, 7.7",
+      "priority_score": 40,
+      "priority": "P1",
+      "sla_days": 7,
+      "id": "EXP-93BE8C51",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Exposed Service",
+      "asset": "203.0.113.51:1433 (db-reports.acme-demo.test)",
+      "title": "MSSQL (1433/tcp) exposed to the internet",
+      "detail": "Database exposed to the internet; brute force and xp_cmdshell RCE risk.",
+      "recommendation": "Remove internet exposure for MSSQL: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+      "evidence": "TCP port open",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed MSSQL",
+      "validated": true,
+      "svc_key": "203.0.113.51:1433",
+      "asset_class": "Data store",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.IR-01, ID.AM-03",
+      "cis": "CIS 4.4, 12.2",
+      "priority_score": 50,
+      "priority": "P2",
+      "sla_days": 30,
+      "id": "EXP-42D0438E",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "critical",
+      "category": "Exposed Service",
+      "asset": "203.0.113.51:445 (db-reports.acme-demo.test)",
+      "title": "SMB (445/tcp) exposed to the internet",
+      "detail": "Windows file sharing; worm and ransomware vector (e.g. EternalBlue).",
+      "recommendation": "Remove internet exposure for SMB: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+      "evidence": "TCP port open",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed SMB",
+      "validated": true,
+      "svc_key": "203.0.113.51:445",
+      "asset_class": "Data store",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.IR-01, ID.AM-03",
+      "cis": "CIS 4.4, 12.2",
+      "priority_score": 50,
+      "priority": "P2",
+      "sla_days": 30,
+      "id": "EXP-185164B8",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Sensitive Exposure",
+      "asset": "https://dev.acme-demo.test:443/.git/HEAD",
+      "title": "Exposed .git repository",
+      "detail": "Sensitive file or diagnostic endpoint publicly reachable.",
+      "recommendation": "Remove the file/endpoint or block it at the web server; rotate any exposed secrets.",
+      "evidence": "HTTP 200, body matched 'ref: refs/'",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed .git repository",
+      "validated": true,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-01, PR.PS-01",
+      "cis": "CIS 3.3, 16.7",
+      "priority_score": 45,
+      "priority": "P2",
+      "sla_days": 30,
+      "id": "EXP-9426F91C",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Subdomain Takeover",
+      "asset": "promo.acme-demo.test",
+      "title": "Possible subdomain takeover (azurewebsites.net)",
+      "detail": "Hostname points to a third-party resource that appears unclaimed. An attacker who claims it serves content on your domain (phishing, cookie theft).",
+      "recommendation": "Remove the DNS record or reclaim the resource.",
+      "evidence": "promo.acme-demo.test -> acme-promo-2021.azurewebsites.net; CNAME -> acme-promo-2021.azurewebsites.net does not resolve (NXDOMAIN)",
+      "refs": [],
+      "confidence": "high",
+      "group": "Possible subdomain takeover",
+      "validated": true,
+      "svc_key": "promo.acme-demo.test",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-03, PR.PS-01",
+      "cis": "CIS 1.1, 4.1",
+      "priority_score": 45,
+      "priority": "P2",
+      "sla_days": 30,
+      "id": "EXP-5B0C19B8",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Certificate",
+      "asset": "vpn.acme-demo.test:443",
+      "title": "TLS certificate expires within 14 days",
+      "detail": "Expires 2026-12-13 (8 days).",
+      "recommendation": "Renew now and automate renewal.",
+      "evidence": "CN=vpn.acme-demo.test",
+      "refs": [],
+      "confidence": "high",
+      "group": "Certificate expiring <=14 days",
+      "validated": true,
+      "svc_key": "203.0.113.20:443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02, PR.PS-01",
+      "cis": "CIS 3.10",
+      "priority_score": 40,
+      "priority": "P2",
+      "sla_days": 30,
+      "id": "EXP-D8A3BD2B",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Exposed Admin Interface",
+      "asset": "https://vpn.acme-demo.test:10443",
+      "title": "Administrative interface exposed: Fortinet admin",
+      "detail": "Management and DevOps consoles should not be reachable from the internet. Edge-device management interfaces are a recurring KEV target.",
+      "recommendation": "Move behind VPN/ZTNA or IP allow-list; enforce SSO + MFA.",
+      "evidence": "Title: FortiGate",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed admin interface",
+      "validated": true,
+      "svc_key": "203.0.113.20:10443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.AA-05, PR.IR-01",
+      "cis": "CIS 4.6, 12.3",
+      "priority_score": 40,
+      "priority": "P2",
+      "sla_days": 30,
+      "id": "EXP-D03399A0",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Remote Access / Edge",
+      "asset": "203.0.113.20:443 (vpn.acme-demo.test)",
+      "title": "Internet-facing Fortinet FortiGate SSL-VPN portal - verify patch level",
+      "detail": "Edge/VPN appliances are the leading initial-access target and recur in CISA KEV (e.g. CVE-2024-21762, CVE-2023-27997, CVE-2022-42475). Firmware version is not visible externally.",
+      "recommendation": "Confirm firmware is on the vendor's latest fixed release, enforce phishing-resistant MFA, keep the admin interface off the internet, and forward auth logs to the SIEM.",
+      "evidence": "https://vpn.acme-demo.test:443/remote/login - /remote/login -> HTTP 200, marker 'fgt_lang'",
+      "refs": [
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "confidence": "high",
+      "group": "Internet-facing VPN / edge portal",
+      "validated": true,
+      "svc_key": "203.0.113.20:443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.AA-03, PR.IR-01",
+      "cis": "CIS 6.4, 12.7, 7.7",
+      "priority_score": 40,
+      "priority": "P2",
+      "sla_days": 30,
+      "id": "EXP-1B5D20A6",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Remote Access / Edge",
+      "asset": "203.0.113.21:443 (remote.acme-demo.test)",
+      "title": "Internet-facing Microsoft RD Web / RD Gateway portal - verify patch level",
+      "detail": "Edge/VPN appliances are the leading initial-access target and recur in CISA KEV (brute force / password spraying; ensure RD Gateway with MFA). Firmware version is not visible externally.",
+      "recommendation": "Confirm firmware is on the vendor's latest fixed release, enforce phishing-resistant MFA, keep the admin interface off the internet, and forward auth logs to the SIEM.",
+      "evidence": "https://remote.acme-demo.test:443/RDWeb/ - /RDWeb/ -> HTTP 200, marker 'rdweb'",
+      "refs": [
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "confidence": "high",
+      "group": "Internet-facing VPN / edge portal",
+      "validated": true,
+      "svc_key": "203.0.113.21:443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.AA-03, PR.IR-01",
+      "cis": "CIS 6.4, 12.7, 7.7",
+      "priority_score": 40,
+      "priority": "P2",
+      "sla_days": 30,
+      "id": "EXP-7DD6D706",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "High-Value Application",
+      "asset": "203.0.113.55:443 (files.acme-demo.test)",
+      "title": "Internet-facing Progress MOVEit Transfer",
+      "detail": "Frequently exploited for initial access / data theft (e.g. CVE-2023-34362 (KEV)).",
+      "recommendation": "Verify it is fully patched (check CISA KEV for this product), restrict access to VPN/allow-list where possible, and enable MFA.",
+      "evidence": "https://files.acme-demo.test:443/human.aspx - root page marker 'moveit'",
+      "refs": [
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "confidence": "high",
+      "group": "Internet-facing Progress MOVEit Transfer",
+      "validated": true,
+      "svc_key": "203.0.113.55:443",
+      "asset_class": "Data store",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.RA-01, PR.PS-02",
+      "cis": "CIS 7.7, 12.2",
+      "priority_score": 35,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-2541D5C6",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Vulnerable Version",
+      "asset": "203.0.113.40:22 (dev.acme-demo.test)",
+      "title": "OpenSSH 'regreSSHion' unauthenticated RCE (CVE-2024-6387)",
+      "detail": "OpenSSH 8.9p1 detected via 22/tcp banner.",
+      "recommendation": "Upgrade OpenSSH to 9.8p1+ (or the patched distro package) and restrict SSH to VPN/allow-listed IPs.",
+      "evidence": "SSH-2.0-OpenSSH_8.9p1",
+      "refs": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-6387"
+      ],
+      "confidence": "medium (banner-based)",
+      "group": "OpenSSH 'regreSSHion' unauthenticated RCE (CVE-2024-6387)",
+      "validated": false,
+      "svc_key": "203.0.113.40:22",
+      "asset_class": "Remote admin",
+      "cves": [
+        "CVE-2024-6387"
+      ],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.RA-01, PR.PS-02",
+      "cis": "CIS 7.1, 7.4, 7.7",
+      "priority_score": 35,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-963997F2",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "End-of-Life Software",
+      "asset": "203.0.113.21:443 (remote.acme-demo.test)",
+      "title": "IIS version implies end-of-life Windows Server (2012 R2 or older)",
+      "detail": "Microsoft-IIS 8.5 detected via HTTP headers (remote).",
+      "recommendation": "Migrate to a supported Windows Server release (IIS 10).",
+      "evidence": "Server: Microsoft-IIS/8.5",
+      "refs": [],
+      "confidence": "medium (banner-based)",
+      "group": "IIS version implies end-of-life Windows Server (2012 R2 or older)",
+      "validated": false,
+      "svc_key": "203.0.113.21:443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-08, PR.PS-02",
+      "cis": "CIS 2.2, 7.7",
+      "priority_score": 30,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-C4DE1B2F",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Exposed Service",
+      "asset": "203.0.113.40:22 (dev.acme-demo.test)",
+      "title": "SSH (22/tcp) exposed to the internet",
+      "detail": "Remote administration should be limited to VPN or allow-listed source IPs.",
+      "recommendation": "Remove internet exposure for SSH: firewall it, or require VPN / ZTNA / allow-listed IPs.",
+      "evidence": "SSH-2.0-OpenSSH_8.9p1",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed SSH",
+      "validated": true,
+      "svc_key": "203.0.113.40:22",
+      "asset_class": "Remote admin",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.IR-01, ID.AM-03",
+      "cis": "CIS 4.4, 12.2",
+      "priority_score": 30,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-AC75401B",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Certificate",
+      "asset": "dev.acme-demo.test:443",
+      "title": "TLS certificate expired",
+      "detail": "Expired 13 days ago (2026-11-22).",
+      "recommendation": "Renew the certificate and automate renewal (ACME).",
+      "evidence": "CN=dev.acme-demo.test",
+      "refs": [],
+      "confidence": "high",
+      "group": "Expired certificate",
+      "validated": true,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02, PR.PS-01",
+      "cis": "CIS 3.10",
+      "priority_score": 25,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-9DD2A1F8",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "End-of-Life Software",
+      "asset": "203.0.113.30:443 (mail.acme-demo.test, owa.acme-demo.test)",
+      "title": "End-of-life Microsoft Exchange (2013/2016/2019 support ended; SE is current)",
+      "detail": "Microsoft Exchange 15.1.2507.39 detected via OWA (owa).",
+      "recommendation": "Migrate to Exchange Server SE or Exchange Online; ensure ESU coverage in the meantime.",
+      "evidence": "X-OWA-Version: 15.1.2507.39",
+      "refs": [],
+      "confidence": "medium (banner-based)",
+      "group": "End-of-life Microsoft Exchange (2013/2016/2019 support ended; SE is current)",
+      "validated": false,
+      "svc_key": "203.0.113.30:443",
+      "asset_class": "Identity / messaging",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-08, PR.PS-02",
+      "cis": "CIS 2.2, 7.7",
+      "priority_score": 25,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-FDE4BC53",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Certificate",
+      "asset": "vpn.acme-demo.test:10443",
+      "title": "Self-signed certificate",
+      "detail": "Users are trained to click through warnings; enables MITM.",
+      "recommendation": "Use a publicly trusted certificate.",
+      "evidence": "Issuer=Fortinet",
+      "refs": [],
+      "confidence": "high",
+      "group": "Self-signed certificate",
+      "validated": true,
+      "svc_key": "203.0.113.20:10443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02, PR.PS-01",
+      "cis": "CIS 3.10",
+      "priority_score": 25,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-0EEDEAF1",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "TLS Configuration",
+      "asset": "203.0.113.20:443 (vpn.acme-demo.test)",
+      "title": "Legacy TLS supported (TLSv1.1)",
+      "detail": "TLS 1.0/1.1 are deprecated (RFC 8996) and fail PCI DSS.",
+      "recommendation": "Disable TLS 1.0 and 1.1.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "Legacy TLS supported",
+      "validated": true,
+      "svc_key": "203.0.113.20:443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02",
+      "cis": "CIS 3.10",
+      "priority_score": 25,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-A72543E3",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Certificate",
+      "asset": "owa.acme-demo.test:443",
+      "title": "TLS certificate expires within 30 days",
+      "detail": "Expires 2026-12-26 (21 days).",
+      "recommendation": "Schedule renewal.",
+      "evidence": "CN=mail.acme-demo.test",
+      "refs": [],
+      "confidence": "high",
+      "group": "Certificate expiring <=30 days",
+      "validated": true,
+      "svc_key": "203.0.113.30:443",
+      "asset_class": "Identity / messaging",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02, PR.PS-01",
+      "cis": "CIS 3.10",
+      "priority_score": 20,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-9AFFCEC9",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Certificate",
+      "asset": "owa.acme-demo.test:443",
+      "title": "Certificate hostname mismatch",
+      "detail": "Hostname mismatch, certificate is not valid for 'owa.acme-demo.test'.",
+      "recommendation": "Issue a certificate covering this hostname.",
+      "evidence": "CN=mail.acme-demo.test; SANs=mail.acme-demo.test",
+      "refs": [],
+      "confidence": "high",
+      "group": "Certificate hostname mismatch",
+      "validated": true,
+      "svc_key": "203.0.113.30:443",
+      "asset_class": "Identity / messaging",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02, PR.PS-01",
+      "cis": "CIS 3.10",
+      "priority_score": 20,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-2C27B745",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Exposed Admin Interface",
+      "asset": "http://jenkins.acme-demo.test:8080",
+      "title": "Administrative interface exposed: Jenkins",
+      "detail": "Management and DevOps consoles should not be reachable from the internet.",
+      "recommendation": "Move behind VPN/ZTNA or IP allow-list; enforce SSO + MFA.",
+      "evidence": "Title: Dashboard [Jenkins]",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed admin interface",
+      "validated": true,
+      "svc_key": "203.0.113.41:8080",
+      "asset_class": "DevOps / admin",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.AA-05, PR.IR-01",
+      "cis": "CIS 4.6, 12.3",
+      "priority_score": 18,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-E64D4DE5",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Exposed Admin Interface",
+      "asset": "https://owa.acme-demo.test:443",
+      "title": "Administrative interface exposed: Outlook Web Access",
+      "detail": "Management and DevOps consoles should not be reachable from the internet.",
+      "recommendation": "Move behind VPN/ZTNA or IP allow-list; enforce SSO + MFA.",
+      "evidence": "Title: Outlook",
+      "refs": [],
+      "confidence": "high",
+      "group": "Exposed admin interface",
+      "validated": true,
+      "svc_key": "203.0.113.30:443",
+      "asset_class": "DevOps / admin",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.AA-05, PR.IR-01",
+      "cis": "CIS 4.6, 12.3",
+      "priority_score": 18,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-0BAA1D24",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Information Disclosure",
+      "asset": "203.0.113.21:443 (remote.acme-demo.test)",
+      "title": "Software version disclosed in HTTP responses",
+      "detail": "Exact versions help attackers pick exploits.",
+      "recommendation": "Suppress version strings (ServerTokens Prod, expose_php Off, removeServerHeader).",
+      "evidence": "Server: Microsoft-IIS/8.5",
+      "refs": [],
+      "confidence": "high",
+      "group": "Version disclosure",
+      "validated": true,
+      "svc_key": "203.0.113.21:443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1",
+      "priority_score": 18,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-9721521F",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Web Misconfiguration",
+      "asset": "https://remote.acme-demo.test:443",
+      "title": "HSTS header missing",
+      "detail": "Browsers may be downgraded to HTTP.",
+      "recommendation": "Add Strict-Transport-Security with a long max-age.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "HSTS missing",
+      "validated": true,
+      "svc_key": "203.0.113.21:443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1, 16.7",
+      "priority_score": 18,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-FB755315",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Web Misconfiguration",
+      "asset": "https://vpn.acme-demo.test:10443",
+      "title": "HSTS header missing",
+      "detail": "Browsers may be downgraded to HTTP.",
+      "recommendation": "Add Strict-Transport-Security with a long max-age.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "HSTS missing",
+      "validated": true,
+      "svc_key": "203.0.113.20:10443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1, 16.7",
+      "priority_score": 18,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-FCEF1526",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Web Misconfiguration",
+      "asset": "https://vpn.acme-demo.test:443",
+      "title": "HSTS header missing",
+      "detail": "Browsers may be downgraded to HTTP.",
+      "recommendation": "Add Strict-Transport-Security with a long max-age.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "HSTS missing",
+      "validated": true,
+      "svc_key": "203.0.113.20:443",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1, 16.7",
+      "priority_score": 18,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-C93458C1",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "End-of-Life Software",
+      "asset": "203.0.113.40:443 (dev.acme-demo.test)",
+      "title": "End-of-life PHP version",
+      "detail": "PHP 7.4.3 detected via HTTP headers (dev).",
+      "recommendation": "Upgrade to a supported PHP branch (see php.net/supported-versions).",
+      "evidence": "PHP/7.4.3",
+      "refs": [],
+      "confidence": "medium (banner-based)",
+      "group": "End-of-life PHP version",
+      "validated": false,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-08, PR.PS-02",
+      "cis": "CIS 2.2, 7.7",
+      "priority_score": 15,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-AA71B309",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Vulnerable Version",
+      "asset": "203.0.113.10:443 (acme-demo.test, www.acme-demo.test)",
+      "title": "nginx resolver off-by-one (CVE-2021-23017)",
+      "detail": "nginx 1.18.0 detected via HTTP headers (www).",
+      "recommendation": "Upgrade nginx to 1.20.1+ (exploitable when the 'resolver' directive is used).",
+      "evidence": "Server: nginx/1.18.0",
+      "refs": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-23017"
+      ],
+      "confidence": "medium (banner-based)",
+      "group": "nginx resolver off-by-one (CVE-2021-23017)",
+      "validated": false,
+      "svc_key": "203.0.113.10:443",
+      "asset_class": "Web",
+      "cves": [
+        "CVE-2021-23017"
+      ],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.RA-01, PR.PS-02",
+      "cis": "CIS 7.1, 7.4, 7.7",
+      "priority_score": 15,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-93480933",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "high",
+      "category": "Vulnerable Version",
+      "asset": "203.0.113.40:443 (dev.acme-demo.test)",
+      "title": "Apache mod_proxy HTTP request smuggling (CVE-2023-25690)",
+      "detail": "Apache httpd 2.4.49 detected via HTTP headers (dev).",
+      "recommendation": "Upgrade Apache httpd to 2.4.56+ (exploitable only with certain mod_proxy RewriteRule configs).",
+      "evidence": "Server: Apache/2.4.49 (Unix)",
+      "refs": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-25690"
+      ],
+      "confidence": "medium (banner-based)",
+      "group": "Apache mod_proxy HTTP request smuggling (CVE-2023-25690)",
+      "validated": false,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [
+        "CVE-2023-25690"
+      ],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.RA-01, PR.PS-02",
+      "cis": "CIS 7.1, 7.4, 7.7",
+      "priority_score": 15,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-A07DC474",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Information Disclosure",
+      "asset": "https://files.acme-demo.test:443",
+      "title": "Internal IP disclosed via F5 BIG-IP persistence cookie",
+      "detail": "Unencrypted BIGipServer cookies encode the internal pool member address.",
+      "recommendation": "Enable cookie encryption on the BIG-IP persistence profile.",
+      "evidence": "10.20.30.15:443",
+      "refs": [],
+      "confidence": "high",
+      "group": "BIG-IP cookie internal IP disclosure",
+      "validated": true,
+      "svc_key": "203.0.113.55:443",
+      "asset_class": "Data store",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1",
+      "priority_score": 13,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-17A6991D",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Remote Access / Edge",
+      "asset": "acme-demo.test",
+      "title": "Microsoft 365 sign-in federated to sts.acme-demo.test",
+      "detail": "Federated IdPs (e.g. AD FS) are internet-facing password-spray and token-forgery targets.",
+      "recommendation": "Confirm the IdP is patched, has smart lockout/MFA, and consider migrating to cloud authentication.",
+      "evidence": "getuserrealm: NameSpaceType=Federated, AuthURL host=sts.acme-demo.test",
+      "refs": [],
+      "confidence": "high",
+      "group": "Federated M365 identity provider",
+      "validated": true,
+      "svc_key": "acme-demo.test",
+      "asset_class": "Identity / messaging",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.AA-03, PR.IR-01",
+      "cis": "CIS 6.4, 12.7, 7.7",
+      "priority_score": 13,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-F8FE01A1",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Certificate",
+      "asset": "staging.acme-demo.test:443",
+      "title": "Self-signed certificate",
+      "detail": "Users are trained to click through warnings; enables MITM.",
+      "recommendation": "Use a publicly trusted certificate.",
+      "evidence": "Issuer=localhost",
+      "refs": [],
+      "confidence": "high",
+      "group": "Self-signed certificate",
+      "validated": true,
+      "svc_key": "203.0.113.42:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02, PR.PS-01",
+      "cis": "CIS 3.10",
+      "priority_score": 10,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-94AEF30B",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Certificate",
+      "asset": "staging.acme-demo.test:443",
+      "title": "Weak RSA key (1024-bit)",
+      "detail": "RSA keys below 2048 bits are breakable.",
+      "recommendation": "Reissue with RSA 2048+/ECDSA P-256.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "Weak certificate key",
+      "validated": true,
+      "svc_key": "203.0.113.42:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02, PR.PS-01",
+      "cis": "CIS 3.10",
+      "priority_score": 10,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-E6F27132",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Certificate",
+      "asset": "staging.acme-demo.test:443",
+      "title": "Weak certificate signature (SHA1)",
+      "detail": "Deprecated signature algorithm.",
+      "recommendation": "Reissue with SHA-256.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "Weak certificate signature",
+      "validated": true,
+      "svc_key": "203.0.113.42:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.DS-02, PR.PS-01",
+      "cis": "CIS 3.10",
+      "priority_score": 10,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-FBA7D760",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "DNS & Email",
+      "asset": "acme-demo.test",
+      "title": "DMARC policy is monitor-only (p=none)",
+      "detail": "Receivers are not told to block spoofed mail.",
+      "recommendation": "Move DMARC to p=quarantine then p=reject once reports are clean.",
+      "evidence": "v=DMARC1; p=none; rua=mailto:dmarc@acme-demo.test",
+      "refs": [
+        "https://www.cisa.gov/news-events/directives/bod-18-01-enhance-email-and-web-security"
+      ],
+      "confidence": "high",
+      "group": "DMARC p=none",
+      "validated": true,
+      "svc_key": "acme-demo.test",
+      "asset_class": "DNS / email",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01, PR.DS-02",
+      "cis": "CIS 9.5",
+      "priority_score": 10,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-CEC9B7BA",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Web Misconfiguration",
+      "asset": "https://dev.acme-demo.test:443",
+      "title": "Directory listing enabled",
+      "detail": "Web server lists directory contents.",
+      "recommendation": "Disable autoindex / directory browsing.",
+      "evidence": "Index of /",
+      "refs": [],
+      "confidence": "high",
+      "group": "Directory listing enabled",
+      "validated": true,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1, 16.7",
+      "priority_score": 10,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-085B51CC",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Asset Hygiene",
+      "asset": "intranet.acme-demo.test",
+      "title": "Internal IP address published in public DNS",
+      "detail": "Public DNS reveals internal addressing; useful reconnaissance for attackers. Not scanned.",
+      "recommendation": "Move internal records to split-horizon/internal DNS.",
+      "evidence": "intranet.acme-demo.test -> 10.10.4.20",
+      "refs": [],
+      "confidence": "high",
+      "group": "Internal IPs in public DNS",
+      "validated": true,
+      "svc_key": "intranet.acme-demo.test",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-01, ID.AM-03",
+      "cis": "CIS 1.1, 12.1",
+      "priority_score": 3,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-D2C6D7DA",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "DNS & Email",
+      "asset": "acme-demo.test",
+      "title": "No CAA record",
+      "detail": "Any public CA may issue certificates for this domain.",
+      "recommendation": "Publish CAA records naming the CAs you use.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "Missing CAA",
+      "validated": true,
+      "svc_key": "acme-demo.test",
+      "asset_class": "DNS / email",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01, PR.DS-02",
+      "cis": "CIS 9.5",
+      "priority_score": 3,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-17F5A696",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Information Disclosure",
+      "asset": "203.0.113.10:443 (acme-demo.test, www.acme-demo.test)",
+      "title": "Software version disclosed in HTTP responses",
+      "detail": "Exact versions help attackers pick exploits.",
+      "recommendation": "Suppress version strings (ServerTokens Prod, expose_php Off, removeServerHeader).",
+      "evidence": "Server: nginx/1.18.0",
+      "refs": [],
+      "confidence": "high",
+      "group": "Version disclosure",
+      "validated": true,
+      "svc_key": "203.0.113.10:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1",
+      "priority_score": 3,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-BC2F93E8",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Information Disclosure",
+      "asset": "203.0.113.40:443 (dev.acme-demo.test)",
+      "title": "Software version disclosed in HTTP responses",
+      "detail": "Exact versions help attackers pick exploits.",
+      "recommendation": "Suppress version strings (ServerTokens Prod, expose_php Off, removeServerHeader).",
+      "evidence": "Server: Apache/2.4.49 (Unix)",
+      "refs": [],
+      "confidence": "high",
+      "group": "Version disclosure",
+      "validated": true,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1",
+      "priority_score": 3,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-28A3D5A3",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Web Misconfiguration",
+      "asset": "https://dev.acme-demo.test:443",
+      "title": "HSTS header missing",
+      "detail": "Browsers may be downgraded to HTTP.",
+      "recommendation": "Add Strict-Transport-Security with a long max-age.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "HSTS missing",
+      "validated": true,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1, 16.7",
+      "priority_score": 3,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-47D457A8",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Web Misconfiguration",
+      "asset": "https://staging.acme-demo.test:443",
+      "title": "Default web server page (IIS default page)",
+      "detail": "Default pages often indicate orphaned or unmanaged servers.",
+      "recommendation": "Confirm ownership; decommission or configure the site.",
+      "evidence": "IIS Windows Server",
+      "refs": [],
+      "confidence": "high",
+      "group": "Default web server page",
+      "validated": true,
+      "svc_key": "203.0.113.42:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1, 16.7",
+      "priority_score": 3,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-618C1C9E",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "low",
+      "category": "Web Misconfiguration",
+      "asset": "https://staging.acme-demo.test:443",
+      "title": "HSTS header missing",
+      "detail": "Browsers may be downgraded to HTTP.",
+      "recommendation": "Add Strict-Transport-Security with a long max-age.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "HSTS missing",
+      "validated": true,
+      "svc_key": "203.0.113.42:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01",
+      "cis": "CIS 4.1, 16.7",
+      "priority_score": 3,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-945443C4",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "End-of-Life Software",
+      "asset": "203.0.113.40:443 (dev.acme-demo.test)",
+      "title": "End-of-life OpenSSL branch advertised",
+      "detail": "OpenSSL 1.1.1k detected via HTTP headers (dev).",
+      "recommendation": "Upgrade to a supported OpenSSL branch (3.5 LTS or newer); check openssl.org release strategy. Distros may backport fixes.",
+      "evidence": "OpenSSL/1.1.1k",
+      "refs": [],
+      "confidence": "medium (banner-based)",
+      "group": "End-of-life OpenSSL branch advertised",
+      "validated": false,
+      "svc_key": "203.0.113.40:443",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-08, PR.PS-02",
+      "cis": "CIS 2.2, 7.7",
+      "priority_score": 0,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-4E8BC699",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "medium",
+      "category": "Subdomain Takeover",
+      "asset": "old-blog.acme-demo.test",
+      "title": "Dangling CNAME record",
+      "detail": "Hostname CNAMEs to a name that no longer resolves.",
+      "recommendation": "Remove stale DNS records.",
+      "evidence": "old-blog.acme-demo.test -> blog.legacyhost.example",
+      "refs": [],
+      "confidence": "high",
+      "group": "Dangling CNAME",
+      "validated": false,
+      "svc_key": "old-blog.acme-demo.test",
+      "asset_class": "Web",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-03, PR.PS-01",
+      "cis": "CIS 1.1, 4.1",
+      "priority_score": 0,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-DC594C15",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "info",
+      "category": "Asset Hygiene",
+      "asset": "acme-demo.test",
+      "title": "SPF lists sender netblocks (candidate owned ranges)",
+      "detail": "SPF ip4/ip6 ranges usually belong to the organization's mail egress or on-prem networks.",
+      "recommendation": "Confirm ownership and add owned ranges to --cidr scope for the next run.",
+      "evidence": "203.0.113.30, 203.0.113.0/26",
+      "refs": [],
+      "confidence": "high",
+      "group": "SPF netblocks to verify",
+      "validated": true,
+      "svc_key": "acme-demo.test",
+      "asset_class": "DNS / email",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-01, ID.AM-03",
+      "cis": "CIS 1.1, 12.1",
+      "priority_score": 0,
+      "priority": "P4",
+      "sla_days": null,
+      "id": "EXP-1E586E10",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    },
+    {
+      "severity": "info",
+      "category": "DNS & Email",
+      "asset": "acme-demo.test",
+      "title": "DNSSEC not enabled",
+      "detail": "Zone is unsigned.",
+      "recommendation": "Consider enabling DNSSEC at your DNS provider.",
+      "evidence": "",
+      "refs": [],
+      "confidence": "high",
+      "group": "DNSSEC not enabled",
+      "validated": true,
+      "svc_key": "acme-demo.test",
+      "asset_class": "DNS / email",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.PS-01, PR.DS-02",
+      "cis": "CIS 9.5",
+      "priority_score": 0,
+      "priority": "P4",
+      "sla_days": null,
+      "id": "EXP-63BC6220",
+      "status": "new",
+      "first_seen": "2026-12-04"
+    }
+  ],
+  "services": [
+    {
+      "ip": "203.0.113.10",
+      "port": 80,
+      "service": "HTTP",
+      "hostnames": [
+        "acme-demo.test",
+        "www.acme-demo.test"
+      ],
+      "risk": "info",
+      "class": "Web",
+      "products": [],
+      "banner": "",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.10",
+      "port": 443,
+      "service": "HTTPS",
+      "hostnames": [
+        "acme-demo.test",
+        "www.acme-demo.test"
+      ],
+      "risk": "high",
+      "class": "Web",
+      "products": [
+        "nginx 1.18.0"
+      ],
+      "banner": "",
+      "titles": [
+        "Acme Manufacturing"
+      ],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.20",
+      "port": 443,
+      "service": "HTTPS",
+      "hostnames": [
+        "vpn.acme-demo.test"
+      ],
+      "risk": "high",
+      "class": "Edge / remote access",
+      "products": [],
+      "banner": "",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.20",
+      "port": 10443,
+      "service": "HTTPS (HTTPS-alt)",
+      "hostnames": [
+        "vpn.acme-demo.test"
+      ],
+      "risk": "high",
+      "class": "Edge / remote access",
+      "products": [],
+      "banner": "",
+      "titles": [
+        "FortiGate"
+      ],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.21",
+      "port": 3389,
+      "service": "RDP",
+      "hostnames": [
+        "remote.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "Remote admin",
+      "products": [],
+      "banner": "",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.21",
+      "port": 443,
+      "service": "HTTPS",
+      "hostnames": [
+        "remote.acme-demo.test"
+      ],
+      "risk": "high",
+      "class": "Edge / remote access",
+      "products": [
+        "Microsoft-IIS 8.5"
+      ],
+      "banner": "",
+      "titles": [
+        "RD Web Access"
+      ],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.30",
+      "port": 25,
+      "service": "SMTP",
+      "hostnames": [
+        "mail.acme-demo.test",
+        "owa.acme-demo.test"
+      ],
+      "risk": "info",
+      "class": "Web",
+      "products": [],
+      "banner": "220 mail.acme-demo.test Microsoft ESMTP MAIL Service ready",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.30",
+      "port": 443,
+      "service": "HTTPS",
+      "hostnames": [
+        "mail.acme-demo.test",
+        "owa.acme-demo.test"
+      ],
+      "risk": "high",
+      "class": "Identity / messaging",
+      "products": [
+        "Microsoft Exchange 15.1.2507.39"
+      ],
+      "banner": "",
+      "titles": [
+        "Outlook"
+      ],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.40",
+      "port": 22,
+      "service": "SSH",
+      "hostnames": [
+        "dev.acme-demo.test"
+      ],
+      "risk": "high",
+      "class": "Remote admin",
+      "products": [
+        "OpenSSH 8.9p1"
+      ],
+      "banner": "SSH-2.0-OpenSSH_8.9p1",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.40",
+      "port": 443,
+      "service": "HTTPS",
+      "hostnames": [
+        "dev.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "Web",
+      "products": [
+        "Apache httpd 2.4.49",
+        "OpenSSL 1.1.1k",
+        "PHP 7.4.3"
+      ],
+      "banner": "",
+      "titles": [
+        "Index of /"
+      ],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.41",
+      "port": 8080,
+      "service": "HTTP (HTTP-alt)",
+      "hostnames": [
+        "jenkins.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "DevOps / admin",
+      "products": [
+        "Jenkins 2.401.1"
+      ],
+      "banner": "",
+      "titles": [
+        "Dashboard [Jenkins]"
+      ],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.42",
+      "port": 443,
+      "service": "HTTPS",
+      "hostnames": [
+        "staging.acme-demo.test"
+      ],
+      "risk": "medium",
+      "class": "Web",
+      "products": [],
+      "banner": "",
+      "titles": [
+        "IIS Windows Server"
+      ],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.42",
+      "port": 6379,
+      "service": "Redis",
+      "hostnames": [
+        "staging.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "Data store",
+      "products": [],
+      "banner": "",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.50",
+      "port": 21,
+      "service": "FTP",
+      "hostnames": [
+        "ftp.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "Web",
+      "products": [
+        "vsFTPd 3.0.3"
+      ],
+      "banner": "220 (vsFTPd 3.0.3)",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.51",
+      "port": 1433,
+      "service": "MSSQL",
+      "hostnames": [
+        "db-reports.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "Data store",
+      "products": [],
+      "banner": "",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.51",
+      "port": 445,
+      "service": "SMB",
+      "hostnames": [
+        "db-reports.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "Data store",
+      "products": [],
+      "banner": "",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.60",
+      "port": 502,
+      "service": "Modbus",
+      "hostnames": [
+        "plant-hmi.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "OT/ICS",
+      "products": [],
+      "banner": "",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.55",
+      "port": 443,
+      "service": "HTTPS",
+      "hostnames": [
+        "files.acme-demo.test"
+      ],
+      "risk": "high",
+      "class": "Data store",
+      "products": [],
+      "banner": "",
+      "titles": [
+        "MOVEit Transfer Sign On"
+      ],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "203.0.113.60",
+      "port": 5900,
+      "service": "VNC",
+      "hostnames": [
+        "plant-hmi.acme-demo.test"
+      ],
+      "risk": "critical",
+      "class": "Remote admin",
+      "products": [],
+      "banner": "RFB 003.008",
+      "titles": [],
+      "shared": false,
+      "cdn": "",
+      "tarpit": false
+    },
+    {
+      "ip": "198.51.100.5",
+      "port": 443,
+      "service": "HTTPS",
+      "hostnames": [
+        "shop.acme-demo.test"
+      ],
+      "risk": "info",
+      "class": "Web",
+      "products": [],
+      "banner": "",
+      "titles": [
+        "Acme Store"
+      ],
+      "shared": true,
+      "cdn": "",
+      "tarpit": false
+    }
+  ],
+  "hosts": [
+    {
+      "name": "acme-demo.test",
+      "a": [
+        "203.0.113.10"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "seed"
+      ],
+      "tags": []
+    },
+    {
+      "name": "db-reports.acme-demo.test",
+      "a": [
+        "203.0.113.51"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "ct"
+      ],
+      "tags": []
+    },
+    {
+      "name": "dev.acme-demo.test",
+      "a": [
+        "203.0.113.40"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "ct"
+      ],
+      "tags": []
+    },
+    {
+      "name": "files.acme-demo.test",
+      "a": [
+        "203.0.113.55"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "ct",
+        "cert-san"
+      ],
+      "tags": []
+    },
+    {
+      "name": "ftp.acme-demo.test",
+      "a": [
+        "203.0.113.50"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "ct"
+      ],
+      "tags": []
+    },
+    {
+      "name": "intranet.acme-demo.test",
+      "a": [
+        "10.10.4.20"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "brute"
+      ],
+      "tags": [
+        "internal-ip (not scanned)"
+      ]
+    },
+    {
+      "name": "jenkins.acme-demo.test",
+      "a": [
+        "203.0.113.41"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "ct"
+      ],
+      "tags": []
+    },
+    {
+      "name": "mail.acme-demo.test",
+      "a": [
+        "203.0.113.30"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "ct"
+      ],
+      "tags": []
+    },
+    {
+      "name": "old-blog.acme-demo.test",
+      "a": [],
+      "aaaa": [],
+      "cname": [
+        "blog.legacyhost.example"
+      ],
+      "sources": [
+        "ct"
+      ],
+      "tags": [
+        "dangling",
+        "nxdomain"
+      ]
+    },
+    {
+      "name": "owa.acme-demo.test",
+      "a": [
+        "203.0.113.30"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "brute"
+      ],
+      "tags": []
+    },
+    {
+      "name": "plant-hmi.acme-demo.test",
+      "a": [
+        "203.0.113.60"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "ct"
+      ],
+      "tags": []
+    },
+    {
+      "name": "promo.acme-demo.test",
+      "a": [],
+      "aaaa": [],
+      "cname": [
+        "acme-promo-2021.azurewebsites.net"
+      ],
+      "sources": [
+        "ct"
+      ],
+      "tags": [
+        "takeover-risk",
+        "nxdomain"
+      ]
+    },
+    {
+      "name": "remote.acme-demo.test",
+      "a": [
+        "203.0.113.21"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "brute"
+      ],
+      "tags": []
+    },
+    {
+      "name": "shop.acme-demo.test",
+      "a": [
+        "198.51.100.5"
+      ],
+      "aaaa": [],
+      "cname": [
+        "acme.myshopify.com"
+      ],
+      "sources": [
+        "ct"
+      ],
+      "tags": [
+        "shared:myshopify.com"
+      ]
+    },
+    {
+      "name": "staging.acme-demo.test",
+      "a": [
+        "203.0.113.42"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "brute"
+      ],
+      "tags": []
+    },
+    {
+      "name": "vpn.acme-demo.test",
+      "a": [
+        "203.0.113.20"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "ct",
+        "brute"
+      ],
+      "tags": []
+    },
+    {
+      "name": "www.acme-demo.test",
+      "a": [
+        "203.0.113.10"
+      ],
+      "aaaa": [],
+      "cname": [],
+      "sources": [
+        "seed",
+        "ct"
+      ],
+      "tags": []
+    }
+  ],
+  "dns": [
+    {
+      "domain": "acme-demo.test",
+      "mx": [
+        "10 mail.acme-demo.test."
+      ],
+      "ns": [
+        "ns1.dnsprovider.example",
+        "ns2.dnsprovider.example"
+      ],
+      "spf": [
+        "v=spf1 ip4:203.0.113.30 include:spf.protection.outlook.com ~all"
+      ],
+      "dmarc": [
+        "v=DMARC1; p=none; rua=mailto:dmarc@acme-demo.test"
+      ],
+      "caa": false,
+      "dnssec": false,
+      "mta_sts": false,
+      "axfr_open": [],
+      "wildcard": [],
+      "spf_netblocks": [
+        "203.0.113.30",
+        "203.0.113.0/26"
+      ],
+      "spf_includes": [
+        "spf.protection.outlook.com"
+      ],
+      "dangling": [],
+      "m365": "Federated -> sts.acme-demo.test"
+    }
+  ],
+  "errors": [
+    "DEMO DATA: fictional organization on reserved documentation IP ranges; no real scanning was performed."
+  ]
+}

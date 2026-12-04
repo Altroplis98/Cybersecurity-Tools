@@ -1,0 +1,29 @@
+# Real scan output: may contain client IPs, hostnames and findings. Never commit.
+reports/
+**/reports/
+*_report/
+!exposure_mapper/sample_report/
+
+# Release archives (source is committed unzipped)
+*.zip
+
+# Secrets / API keys (v2 tools will use Shodan / Censys keys)
+.env
+*.env
+*.key
+secrets.*
+config.local.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

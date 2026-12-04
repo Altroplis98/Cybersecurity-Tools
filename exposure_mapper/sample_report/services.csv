@@ -1,0 +1,21 @@
+﻿ip,port,service,risk,asset_class,hostnames,products,titles,banner,cdn,tarpit
+203.0.113.10,80,HTTP,info,Web,acme-demo.test www.acme-demo.test,,,,,False
+203.0.113.10,443,HTTPS,high,Web,acme-demo.test www.acme-demo.test,nginx 1.18.0,Acme Manufacturing,,,False
+203.0.113.20,443,HTTPS,high,Edge / remote access,vpn.acme-demo.test,,,,,False
+203.0.113.20,10443,HTTPS (HTTPS-alt),high,Edge / remote access,vpn.acme-demo.test,,FortiGate,,,False
+203.0.113.21,3389,RDP,critical,Remote admin,remote.acme-demo.test,,,,,False
+203.0.113.21,443,HTTPS,high,Edge / remote access,remote.acme-demo.test,Microsoft-IIS 8.5,RD Web Access,,,False
+203.0.113.30,25,SMTP,info,Web,mail.acme-demo.test owa.acme-demo.test,,,220 mail.acme-demo.test Microsoft ESMTP MAIL Service ready,,False
+203.0.113.30,443,HTTPS,high,Identity / messaging,mail.acme-demo.test owa.acme-demo.test,Microsoft Exchange 15.1.2507.39,Outlook,,,False
+203.0.113.40,22,SSH,high,Remote admin,dev.acme-demo.test,OpenSSH 8.9p1,,SSH-2.0-OpenSSH_8.9p1,,False
+203.0.113.40,443,HTTPS,critical,Web,dev.acme-demo.test,Apache httpd 2.4.49; OpenSSL 1.1.1k; PHP 7.4.3,Index of /,,,False
+203.0.113.41,8080,HTTP (HTTP-alt),critical,DevOps / admin,jenkins.acme-demo.test,Jenkins 2.401.1,Dashboard [Jenkins],,,False
+203.0.113.42,443,HTTPS,medium,Web,staging.acme-demo.test,,IIS Windows Server,,,False
+203.0.113.42,6379,Redis,critical,Data store,staging.acme-demo.test,,,,,False
+203.0.113.50,21,FTP,critical,Web,ftp.acme-demo.test,vsFTPd 3.0.3,,220 (vsFTPd 3.0.3),,False
+203.0.113.51,1433,MSSQL,critical,Data store,db-reports.acme-demo.test,,,,,False
+203.0.113.51,445,SMB,critical,Data store,db-reports.acme-demo.test,,,,,False
+203.0.113.60,502,Modbus,critical,OT/ICS,plant-hmi.acme-demo.test,,,,,False
+203.0.113.55,443,HTTPS,high,Data store,files.acme-demo.test,,MOVEit Transfer Sign On,,,False
+203.0.113.60,5900,VNC,critical,Remote admin,plant-hmi.acme-demo.test,,,RFB 003.008,,False
+198.51.100.5,443,HTTPS,info,Web,shop.acme-demo.test,,Acme Store,,,False

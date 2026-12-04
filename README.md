@@ -1,0 +1,84 @@
+# 🛡️ Cybersecurity Tools
+
+![Red Team](https://img.shields.io/badge/Red%20Team-offense-c0392b)
+![Blue Team](https://img.shields.io/badge/Blue%20Team-defense-2471a3)
+![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)
+![Status](https://img.shields.io/badge/status-actively%20building-success)
+
+A growing collection of security tools I'm building to support my **red team and blue team journey**.
+Each tool starts with a real question from offensive or defensive work: *What can an attacker see? What's exposed? What should be fixed first?*
+Each one is then built, reviewed and documented so it's useful on real engagements and in day-to-day defense.
+
+> ⚠️ **Authorized use only.** These tools are for systems you own or have **written permission** to test.
+> Unauthorized scanning or testing may be illegal. You are responsible for how you use them.
+
+---
+
+## 🧰 Tools
+
+| Tool | Side | What it does | Version | Status |
+|---|---|---|---|---|
+| [**Exposure Mapper**](exposure_mapper/) | 🔴 Red + 🔵 Blue | Maps an organization's internet-facing attack surface (subdomains, open services, edge/VPN appliances, OT/ICS, TLS, DNS and email posture). Checks it against CVE, CISA KEV and EPSS, and produces a prioritized, ticket-ready HTML dashboard plus CSV/JSON exports. | v1.1.1 | ✅ Stable |
+
+*More tools coming. See the [roadmap](#-roadmap).*
+
+---
+
+## 🔍 Featured: Exposure Mapper
+
+External attack-surface mapping from two angles:
+
+- **🔴 Red team:** recon like an attacker would do it. Certificate Transparency, DNS brute force, cert-SAN/PTR pivots, subdomain takeover, exposed `.git`/`.env`, edge-appliance and ransomware-favored app fingerprinting.
+- **🔵 Blue team:** exposure management. P1–P4 risk priority with SLAs (any KEV is P1), stable finding IDs for ticketing, baseline diffing between runs, and NIST CSF 2.0 and CIS v8 mapping.
+
+```bash
+pip install dnspython cryptography          # recommended
+python exposure_mapper/exposure_mapper.py --demo    # sample dashboard, no network traffic
+```
+
+See a [sample report](exposure_mapper/sample_report/) built from fictional demo data, or read the [full docs](exposure_mapper/README.md).
+
+---
+
+## 📁 Repository layout
+
+```
+Cybersecurity-Tools/
+├── README.md
+└── exposure_mapper/
+    ├── exposure_mapper.py     # the tool
+    ├── README.md              # usage, checks, prioritization
+    ├── REVIEWS.md             # red team / manager / QA review record
+    ├── V2_ROADMAP.md          # planned Shodan/Censys + discovery work
+    ├── agents/                # Claude Code reviewer subagents used to harden the tool
+    └── sample_report/         # demo output (fictional data, RFC 5737 IPs)
+```
+
+Each tool lives in its own folder with its own README.
+
+---
+
+## 🧪 How tools are built
+
+Every tool goes through a structured review before release:
+
+1. **Red Team Operator:** attacker's-eye review. What does it miss? What would a real adversary find?
+2. **Security Manager:** is the output actionable for an exposure-management program and for leadership?
+3. **QA Engineer:** final gate covering false positives, safe output (XSS / CSV injection), and stability.
+
+The review record for each tool is kept alongside it (e.g. [`exposure_mapper/REVIEWS.md`](exposure_mapper/REVIEWS.md)).
+
+---
+
+## 🗺️ Roadmap
+
+- [x] **Exposure Mapper v1:** free-source external attack-surface mapping
+- [ ] **Exposure Mapper v2:** Shodan/Censys enrichment, ASN/RDAP netblock discovery, favicon/JARM pivots, scope-tiered scanning ([details](exposure_mapper/V2_ROADMAP.md))
+- [ ] More red and blue team tools as I go
+
+---
+
+## 📜 Disclaimer
+
+Provided for educational purposes and authorized security testing only, with no warranty.
+The author is not responsible for misuse or for any damage caused by these tools.

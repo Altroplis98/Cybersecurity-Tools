@@ -1,0 +1,18 @@
+﻿hostname,ipv4,ipv6,cname_chain,sources,tags
+acme-demo.test,203.0.113.10,,,seed,
+db-reports.acme-demo.test,203.0.113.51,,,ct,
+dev.acme-demo.test,203.0.113.40,,,ct,
+files.acme-demo.test,203.0.113.55,,,ct cert-san,
+ftp.acme-demo.test,203.0.113.50,,,ct,
+intranet.acme-demo.test,10.10.4.20,,,brute,internal-ip (not scanned)
+jenkins.acme-demo.test,203.0.113.41,,,ct,
+mail.acme-demo.test,203.0.113.30,,,ct,
+old-blog.acme-demo.test,,,blog.legacyhost.example,ct,dangling nxdomain
+owa.acme-demo.test,203.0.113.30,,,brute,
+plant-hmi.acme-demo.test,203.0.113.60,,,ct,
+promo.acme-demo.test,,,acme-promo-2021.azurewebsites.net,ct,takeover-risk nxdomain
+remote.acme-demo.test,203.0.113.21,,,brute,
+shop.acme-demo.test,198.51.100.5,,acme.myshopify.com,ct,shared:myshopify.com
+staging.acme-demo.test,203.0.113.42,,,brute,
+vpn.acme-demo.test,203.0.113.20,,,ct brute,
+www.acme-demo.test,203.0.113.10,,,seed ct,
