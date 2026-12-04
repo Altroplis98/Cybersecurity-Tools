@@ -32,10 +32,10 @@ python3 autorecon_lite.py -t 10.10.11.45 --no-udp --no-vuln   # faster, quieter
 | Phase | What runs |
 |---|---|
 | **1. Discovery** | Fast full-range TCP SYN scan (`-p- --min-rate 2000`) and UDP top-100 |
-| **2. Fingerprint** | `-sC -sV` on open ports, then NSE `vuln and not dos` as a separate run so a stall can't lose the version data |
+| **2. Fingerprint** | `-sC -sV` on open TCP ports, `-sU -sV -sC` on open UDP ports, then NSE `vuln and not dos` as a separate run (XML-parsed: only `State: VULNERABLE` results become findings; vulners CVE lists are kept as per-port reference) |
 | **3. Enumeration** | Per-service modules. SMB and LDAP run first so the AD domain is known before the Kerberos and DNS steps (see below) |
 | **4. Exploit lookup** | `searchsploit` against normalized product and version strings, falling back to product only |
-| **5. Report** | `report.html` (dark theme, HTML-escaped) and `report.txt`, plus raw output per tool and port |
+| **5. Report** | `report.html` + `report.txt`: open-ports overview with full version strings and flags, a short **Key Findings** list (confirmed NSE hits, misconfigs, exploit matches), then a **card per port** with version / OS / CPE, default-script enumeration output, that port's findings, a collapsed vulners CVE summary (top by CVSS), and the raw tool output embedded |
 
 ### Service modules
 | Service | Checks |

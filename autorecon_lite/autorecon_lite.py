@@ -41,6 +41,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
@@ -103,24 +104,43 @@ class Findings:
         self.hostnames = []        # discovered hostnames / vhosts (for /etc/hosts)
         self.is_dc = False         # flagged as likely Domain Controller
         self.started = datetime.now()
+        # Per-port detail for the report: (proto, port) -> {"notes": [(kind, msg)],
+        # "cves": [vulners rows]}. Findings are tagged with a port when known.
+        self.port_info = {}
+        self.current = None        # (proto, port) being enumerated; tags untagged findings
 
-    def add_port(self, proto, port, service="", product="", version=""):
-        self.open_ports.append({
-            "proto": proto, "port": int(port), "service": service,
-            "product": product, "version": version,
-        })
+    def port_entry(self, proto, port):
+        return self.port_info.setdefault((proto, int(port)), {"notes": [], "cves": []})
 
-    def add_vuln(self, msg):
+    def add_port(self, p):
+        """p: dict from parse_nmap_xml (proto, port, service, product, version, ...)."""
+        p = dict(p)
+        p["port"] = int(p["port"])
+        self.open_ports.append(p)
+
+    def _note(self, kind, msg, port, proto):
+        if port is None and self.current:
+            proto, port = self.current
+        if port is None or not msg:
+            return
+        notes = self.port_entry(proto, port)["notes"]
+        if (kind, msg) not in notes:
+            notes.append((kind, msg))
+
+    def add_vuln(self, msg, port=None, proto="tcp"):
         if msg and msg not in self.vulns:
             self.vulns.append(msg)
+        self._note("vuln", msg, port, proto)
 
-    def add_misconfig(self, msg):
+    def add_misconfig(self, msg, port=None, proto="tcp"):
         if msg and msg not in self.misconfigs:
             self.misconfigs.append(msg)
+        self._note("misconfig", msg, port, proto)
 
-    def add_loot(self, msg):
+    def add_loot(self, msg, port=None, proto="tcp"):
         if msg and msg not in self.loot:
             self.loot.append(msg)
+        self._note("loot", msg, port, proto)
 
     def add_error(self, msg):
         if msg and msg not in self.errors:
@@ -250,21 +270,81 @@ def parse_nmap_xml(xml_path):
             proto = port.get("protocol", "tcp")
             portid = port.get("portid")
             svc = port.find("service")
-            service = product = version = ""
+            service = product = version = extrainfo = ostype = ""
+            cpes = []
             if svc is not None:
                 service = svc.get("name", "")
                 product = svc.get("product", "")
                 version = svc.get("version", "")
+                extrainfo = svc.get("extrainfo", "")
+                ostype = svc.get("ostype", "")
+                cpes = [c.text for c in svc.findall("cpe") if c.text]
                 # TLS-wrapped services carry tunnel="ssl"; fold it into the name
                 # so the dispatcher routes them over HTTPS, not plaintext.
                 if svc.get("tunnel", "") == "ssl" and service and "ssl" not in service \
                         and "https" not in service:
                     service = "ssl/" + service
+            scripts, vulners, vuln_hits = [], [], []
+            for sc in port.findall("script"):
+                sid = sc.get("id", "")
+                sout = textwrap.dedent(sc.get("output") or "").strip("\n").rstrip()
+                if sid == "vulners":
+                    vulners.extend(_parse_vulners(sc))
+                    continue
+                hits = _parse_vuln_states(sid, sc)
+                if hits:
+                    vuln_hits.extend(hits)
+                scripts.append((sid, sout))
             ports.append({
                 "proto": proto, "port": int(portid), "service": service,
-                "product": product, "version": version,
+                "product": product, "version": version, "extrainfo": extrainfo,
+                "ostype": ostype, "cpe": cpes, "scripts": scripts,
+                "vulners": vulners, "vuln_hits": vuln_hits,
             })
     return ports
+
+
+def _parse_vulners(script_el):
+    """vulners NSE XML -> [{id, cvss, type, exploit}] (deduplicated)."""
+    rows, seen = [], set()
+    for t in script_el.iter("table"):
+        el = {e.get("key"): (e.text or "") for e in t.findall("elem")}
+        vid = el.get("id")
+        if not vid or vid in seen:
+            continue
+        seen.add(vid)
+        try:
+            cvss = float(el.get("cvss") or 0)
+        except ValueError:
+            cvss = 0.0
+        rows.append({"id": vid, "cvss": cvss, "type": el.get("type", ""),
+                     "exploit": el.get("is_exploit", "").lower() == "true"})
+    rows.sort(key=lambda r: (-r["cvss"], not r["exploit"], r["id"]))
+    return rows
+
+
+def _parse_vuln_states(sid, script_el):
+    """Return 'script: title (ids)' for NSE results whose state is (LIKELY) VULNERABLE."""
+    hits = []
+    for t in script_el.iter("table"):
+        el = {e.get("key"): (e.text or "") for e in t.findall("elem")}
+        state = el.get("state", "").upper()
+        if "VULNERABLE" in state and "NOT VULNERABLE" not in state:
+            ids = []
+            for sub in t.findall("table"):
+                if sub.get("key") == "ids":
+                    ids = [e.text for e in sub.findall("elem") if e.text]
+            title = el.get("title") or t.get("key") or sid
+            label = f"{sid}: {title.strip()}"
+            if ids:
+                label += f" ({', '.join(ids[:3])})"
+            hits.append(f"{label} [{state.strip()}]")
+    # Fallback for scripts that only emit text.
+    if not hits:
+        out = script_el.get("output") or ""
+        if re.search(r"State:\s*(LIKELY )?VULNERABLE", out) and "NOT VULNERABLE" not in out:
+            hits.append(f"{sid}: reported VULNERABLE (see raw output)")
+    return hits
 
 
 # --------------------------------------------------------------------------- #
@@ -297,6 +377,20 @@ def scan_udp_top(f):
     return ports
 
 
+def scan_udp_detail(f, udp_ports):
+    """Version + default scripts on the (few) open UDP ports only."""
+    if not udp_ports:
+        return udp_ports
+    portlist = ",".join(str(p["port"]) for p in udp_ports)
+    banner(f"Phase 2c: UDP service/version + default scripts on {portlist}")
+    xml = os.path.join(f.outdir, "udp_scv.xml")
+    rc, _ = run_cmd(["nmap", "-sU", "-sV", "-sC", "--version-intensity", "5", "-p", portlist,
+                     "-Pn", "-oX", xml, f.target], TIMEOUTS["scripts"],
+                    os.path.join(f.outdir, "udp_scv.txt"), use_sudo=True)
+    f.phase_status["UDP service/version scan"] = "timed out" if rc == -1 else "completed"
+    return parse_nmap_xml(xml) or udp_ports
+
+
 def scan_scripts_vuln(f, tcp_ports, run_vuln=True):
     """Version/default scripts (reliable) then optional vuln scripts (slow/noisy)."""
     if not tcp_ports:
@@ -316,24 +410,37 @@ def scan_scripts_vuln(f, tcp_ports, run_vuln=True):
     if run_vuln:
         banner(f"Phase 2b: NSE vuln scripts on {portlist}")
         # Exclude DoS-tagged scripts so the vuln scan can't knock over a fragile box.
-        _, out = run_cmd(["nmap", "-sV", "--script", "vuln and not dos", "-p", portlist,
-                          "-Pn", f.target], TIMEOUTS["scripts"],
-                         os.path.join(f.outdir, "tcp_vuln.txt"), use_sudo=True)
-        harvest_vuln_output(f, out)
-        f.phase_status["NSE vuln scripts"] = "completed"
+        vxml = os.path.join(f.outdir, "tcp_vuln.xml")
+        rc, out = run_cmd(["nmap", "-sV", "--script", "vuln and not dos", "-p", portlist,
+                           "-Pn", "-oX", vxml, f.target], TIMEOUTS["scripts"],
+                          os.path.join(f.outdir, "tcp_vuln.txt"), use_sudo=True)
+        vports = parse_nmap_xml(vxml)
+        if vports:
+            harvest_vuln_xml(f, vports)
+        else:
+            harvest_vuln_output(f, out)
+        f.phase_status["NSE vuln scripts"] = "timed out" if rc == -1 else "completed"
     else:
         f.phase_status["NSE vuln scripts"] = "skipped (--no-vuln)"
 
     return detailed or tcp_ports
 
 
+def harvest_vuln_xml(f, vports):
+    """Confirmed NSE hits become findings; vulners' CVE lists stay per-port reference data."""
+    for p in vports:
+        for hit in p["vuln_hits"]:
+            f.add_vuln(f"NSE {hit}", port=p["port"], proto=p["proto"])
+        if p["vulners"]:
+            f.port_entry(p["proto"], p["port"])["cves"] = p["vulners"]
+
+
 def harvest_vuln_output(f, text):
+    """Text fallback when the XML is missing: only explicit VULNERABLE states, no CVE spam."""
     for line in text.splitlines():
-        low = line.lower()
-        if "state: vulnerable" in low:
-            f.add_vuln(f"nmap NSE flagged VULNERABLE: {line.strip()}")
-        for cve in re.findall(r"CVE-\d{4}-\d{4,7}", line):
-            f.add_vuln(f"nmap NSE referenced {cve}")
+        if re.search(r"state:\s*(likely )?vulnerable", line, re.IGNORECASE) \
+                and "not vulnerable" not in line.lower():
+            f.add_vuln(f"nmap NSE flagged VULNERABLE: {line.strip()} (see tcp_vuln.txt)")
 
 
 # --------------------------------------------------------------------------- #
@@ -416,6 +523,14 @@ def attempt_zone_transfer(f):
         return
     port = dns_ports[0]
     out_base = os.path.join(f.outdir, f"dns_{port}")
+    f.current = ("tcp", port)
+    try:
+        _zone_transfer(f, port, out_base)
+    finally:
+        f.current = None
+
+
+def _zone_transfer(f, port, out_base):
     zones = []
     if f.domain:
         zones.append(f.domain)
@@ -671,6 +786,7 @@ def dispatch_enum(f, tcp_ports):
     for p in ordered:
         port = p["port"]
         svc = (p.get("service") or "").lower()
+        f.current = ("tcp", port)
 
         if "ftp" in svc or port == 21:
             enum_ftp(f, port)
@@ -701,6 +817,7 @@ def dispatch_enum(f, tcp_ports):
         else:
             f.add_loot(f"Port {port}/{p['proto']} ({svc or 'unknown'}): no auto-enum module — "
                        f"review the -sC -sV output manually")
+    f.current = None
 
     # Domain Controller heuristic: Kerberos + (LDAP or SMB).
     open_tcp = {p["port"] for p in tcp_ports}
@@ -718,6 +835,7 @@ def enum_udp_services(f, udp_ports):
     """Enumerate notable UDP services (SNMP, and a note for others)."""
     for p in udp_ports:
         port, svc = p["port"], (p.get("service") or "").lower()
+        f.current = ("udp", port)
         if port == 161 or "snmp" in svc:
             enum_snmp(f, port)
         elif port == 623 or "ipmi" in svc:
@@ -726,6 +844,7 @@ def enum_udp_services(f, udp_ports):
                     TIMEOUTS["enum"], os.path.join(f.outdir, f"ipmi_{port}_nmap.txt"))
             f.add_loot(f"IPMI ({port}/udp): try IPMI 2.0 RAKP hash dump "
                        f"(`msf auxiliary/scanner/ipmi/ipmi_dumphashes`)")
+    f.current = None
 
 
 # --------------------------------------------------------------------------- #
@@ -781,8 +900,108 @@ def run_searchsploit(f, all_ports):
             term = product
         if n > 0:
             f.add_vuln(f"searchsploit: {n} potential exploit(s) for '{term}' "
-                       f"(port {p['port']}) — see searchsploit_{p['port']}.txt")
+                       f"(port {p['port']}) — see searchsploit_{p['port']}.txt",
+                       port=p["port"], proto=p["proto"])
     f.phase_status["searchsploit"] = "completed"
+
+
+# --------------------------------------------------------------------------- #
+#  Report helpers (shared by text + HTML)
+# --------------------------------------------------------------------------- #
+
+MAX_RAW_BYTES = 30000      # per raw file embedded in the HTML report
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def version_string(p):
+    """'OpenSSH 8.2p1 Ubuntu 4ubuntu0.5 (Ubuntu Linux; protocol 2.0)'."""
+    s = " ".join(x for x in (p.get("product"), p.get("version")) if x)
+    if p.get("extrainfo"):
+        s = f"{s} ({p['extrainfo']})" if s else f"({p['extrainfo']})"
+    return s
+
+
+def clip_lines(text, n):
+    lines = (text or "").splitlines()
+    if len(lines) <= n:
+        return "\n".join(lines)
+    return "\n".join(lines[:n]) + f"\n... ({len(lines) - n} more lines in raw output)"
+
+
+def raw_files_for(f, port):
+    """Per-port raw output files: http_80_nmap.txt, smb_445_rpcclient.txt, searchsploit_80.txt ..."""
+    pat = re.compile(rf"^[a-z0-9-]+_{port}(?:_[^/\\]*)?\.txt$", re.IGNORECASE)
+    try:
+        return sorted(n for n in os.listdir(f.outdir) if pat.match(n))
+    except OSError:
+        return []
+
+
+def read_raw(f, name):
+    try:
+        with open(os.path.join(f.outdir, name), errors="replace") as fh:
+            data = fh.read(MAX_RAW_BYTES + 1)
+    except OSError:
+        return ""
+    data = ANSI_RE.sub("", data)
+    if len(data) > MAX_RAW_BYTES:
+        data = data[:MAX_RAW_BYTES] + "\n... (truncated, open the file for the rest)"
+    return data
+
+
+def cve_summary(cves):
+    if not cves:
+        return ""
+    exp = sum(1 for c in cves if c["exploit"])
+    return (f"{len(cves)} known CVEs/advisories for this version (vulners) — "
+            f"max CVSS {cves[0]['cvss']:.1f}, {exp} with public exploit code")
+
+
+def top_cves(cves, n=5):
+    real = [c for c in cves if c["id"].upper().startswith("CVE-")]
+    return (real or cves)[:n]
+
+
+def port_rows(f):
+    rows = []
+    for p in sorted(f.open_ports, key=lambda x: (x["proto"], x["port"])):
+        rows.append((p, f.port_info.get((p["proto"], p["port"]), {"notes": [], "cves": []})))
+    return rows
+
+
+def finding_locations(f):
+    where = {}
+    for (proto, port), info in sorted(f.port_info.items()):
+        for _, msg in info["notes"]:
+            where.setdefault(msg, f"{port}/{proto}")
+    return where
+
+
+def key_findings(f):
+    """Short list for the top of the report: vulns + misconfigs, with their port."""
+    where = finding_locations(f)
+    return ([("vuln", where.get(v, ""), v) for v in f.vulns]
+            + [("misconfig", where.get(m, ""), m) for m in f.misconfigs])
+
+
+def general_notes(f):
+    """Loot / next steps not tied to a port (shown once, after the port details)."""
+    where = finding_locations(f)
+    return [m for m in f.loot if m not in where]
+
+
+def port_flags(info):
+    kinds = {k for k, _ in info["notes"]}
+    flags = []
+    if "vuln" in kinds:
+        flags.append(("bad", "vuln"))
+    if "misconfig" in kinds:
+        flags.append(("warn", "misconfig"))
+    if "loot" in kinds:
+        flags.append(("ok", "loot"))
+    if info["cves"]:
+        flags.append(("info", f"{len(info['cves'])} CVEs"))
+    return flags
 
 
 # --------------------------------------------------------------------------- #
@@ -799,25 +1018,54 @@ def build_report(f):
         lines.append(" ** LIKELY DOMAIN CONTROLLER **")
     if f.domain:
         lines.append(f" Domain: {f.domain}")
+    if f.hostnames:
+        lines.append(f" Hostnames: {', '.join(f.hostnames)}")
     lines.append("=" * 70)
 
+    rows = port_rows(f)
     lines.append("\n[ OPEN PORTS ]")
-    if f.open_ports:
-        for p in sorted(f.open_ports, key=lambda x: (x["proto"], x["port"])):
-            svc = p["service"] or "?"
-            ver = f" {p['product']} {p['version']}".rstrip()
-            lines.append(f"  {p['port']:>5}/{p['proto']:<3}  {svc:<15}{ver}")
+    if rows:
+        for p, info in rows:
+            flags = ", ".join(t for _, t in port_flags(info))
+            lines.append(f"  {p['port']:>5}/{p['proto']:<3}  {(p['service'] or '?'):<15} "
+                         f"{version_string(p) or 'version unknown'}"
+                         + (f"  [{flags}]" if flags else ""))
     else:
         lines.append("  (none found)")
 
-    lines.append("\n[ VULNERABILITIES ]")
-    lines += [f"  [!] {v}" for v in f.vulns] or ["  (none auto-detected — verify manually)"]
+    lines.append("\n[ KEY FINDINGS ]")
+    sym = {"vuln": "[!]", "misconfig": "[~]", "loot": "[+]"}
+    kf = key_findings(f)
+    lines += [f"  {sym[k]} {('(' + w + ') ') if w else ''}{m}" for k, w, m in kf] \
+        or ["  (none auto-detected — verify manually)"]
 
-    lines.append("\n[ MISCONFIGURATIONS ]")
-    lines += [f"  [~] {m}" for m in f.misconfigs] or ["  (none auto-detected)"]
+    lines.append("\n[ PORT DETAILS ]")
+    for p, info in rows:
+        lines.append(f"\n  --- {p['port']}/{p['proto']}  {p['service'] or '?'} " + "-" * 30)
+        lines.append(f"    Version : {version_string(p) or 'unknown'}")
+        if p.get("ostype"):
+            lines.append(f"    OS      : {p['ostype']}")
+        if p.get("cpe"):
+            lines.append(f"    CPE     : {', '.join(p['cpe'])}")
+        for sid, sout in p.get("scripts", []):
+            if sout:
+                lines.append(f"    [{sid}]")
+                lines += ["      " + ln for ln in clip_lines(sout, 15).splitlines()]
+        for k, m in info["notes"]:
+            lines.append(f"    {sym[k]} {m}")
+        if info["cves"]:
+            lines.append(f"    CVEs    : {cve_summary(info['cves'])}")
+            for c in top_cves(info["cves"]):
+                lines.append(f"              {c['id']:<22} CVSS {c['cvss']:>4.1f}"
+                             + ("  exploit" if c["exploit"] else ""))
+        raws = raw_files_for(f, p["port"])
+        if raws:
+            lines.append(f"    Raw     : {', '.join(raws)}")
 
-    lines.append("\n[ CREDENTIALS / USERS / FILES / SHARES ]")
-    lines += [f"  [+] {i}" for i in f.loot] or ["  (none auto-detected)"]
+    other = general_notes(f)
+    if other:
+        lines.append("\n[ OTHER NOTES / NEXT STEPS ]")
+        lines += [f"  [+] {m}" for m in other]
 
     missing = [t for t in OPTIONAL_TOOLS if not f.tool_status.get(t, False)]
     if missing:
@@ -841,23 +1089,81 @@ def build_report(f):
 def build_html_report(f):
     e = html.escape
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    rows = port_rows(f)
 
-    def rows_ports():
-        if not f.open_ports:
+    def anchor(p):
+        return f"p-{p['proto']}-{p['port']}"
+
+    def badges(info):
+        return "".join(f"<span class='badge {c}'>{e(t)}</span> " for c, t in port_flags(info))
+
+    def overview_rows():
+        if not rows:
             return '<tr><td colspan="4" class="muted">No open ports found.</td></tr>'
         out = []
-        for p in sorted(f.open_ports, key=lambda x: (x["proto"], x["port"])):
-            ver = f"{p['product']} {p['version']}".strip() or "—"
-            out.append(f"<tr><td class='mono'>{p['port']}</td>"
-                       f"<td class='mono'>{e(p['proto'])}</td>"
+        for p, info in rows:
+            out.append(f"<tr><td class='mono'><a href='#{anchor(p)}'>{p['port']}/{e(p['proto'])}</a></td>"
                        f"<td>{e(p['service'] or '?')}</td>"
-                       f"<td>{e(ver)}</td></tr>")
+                       f"<td>{e(version_string(p)) or '<span class=muted>unknown</span>'}</td>"
+                       f"<td>{badges(info)}</td></tr>")
         return "\n".join(out)
 
-    def items(lst, css, empty):
-        if not lst:
-            return f'<li class="muted">{empty}</li>'
-        return "\n".join(f'<li class="{css}">{e(x)}</li>' for x in lst)
+    def key_items():
+        kf = key_findings(f)
+        if not kf:
+            return '<li class="muted">None auto-detected — always verify manually.</li>'
+        out = []
+        for kind, where, msg in kf:
+            tag = f"<span class='tag mono'>{e(where)}</span> " if where else ""
+            out.append(f'<li class="{kind}">{tag}{e(msg)}</li>')
+        return "\n".join(out)
+
+    def port_card(p, info):
+        kv = [("Version", version_string(p) or "unknown")]
+        if p.get("ostype"):
+            kv.append(("OS", p["ostype"]))
+        if p.get("cpe"):
+            kv.append(("CPE", ", ".join(p["cpe"])))
+        kv_html = "".join(f"<tr><th>{e(k)}</th><td class='mono'>{e(v)}</td></tr>" for k, v in kv)
+
+        scripts = [(sid, sout) for sid, sout in p.get("scripts", []) if sout]
+        scripts_html = ""
+        if scripts:
+            scripts_html = "<h3>Enumeration (nmap default scripts)</h3>" + "".join(
+                f"<div class='sid'>{e(sid)}</div><pre>{e(clip_lines(sout, 40))}</pre>"
+                for sid, sout in scripts)
+
+        notes_html = ""
+        if info["notes"]:
+            notes_html = "<h3>Findings</h3><ul class='findings'>" + "".join(
+                f"<li class='{k}'>{e(m)}</li>" for k, m in info["notes"]) + "</ul>"
+
+        cve_html = ""
+        if info["cves"]:
+            trs = "".join(
+                f"<tr><td class='mono'><a href='https://vulners.com/{e(c['type'] or 'cve')}/{e(c['id'])}'"
+                f" target='_blank' rel='noopener'>{e(c['id'])}</a></td>"
+                f"<td>{c['cvss']:.1f}</td><td>{'yes' if c['exploit'] else ''}</td></tr>"
+                for c in info["cves"][:50])
+            cve_html = (f"<h3>Known CVEs for this version</h3><p class='muted'>{e(cve_summary(info['cves']))}. "
+                        f"Version-matched, not confirmed: check the exact build before chasing these.</p>"
+                        f"<details><summary>Show top {min(50, len(info['cves']))} by CVSS</summary>"
+                        f"<table><thead><tr><th>ID</th><th>CVSS</th><th>Exploit</th></tr></thead>"
+                        f"<tbody>{trs}</tbody></table></details>")
+
+        raws = raw_files_for(f, p["port"])
+        raw_html = ""
+        if raws:
+            raw_html = "<h3>Raw tool output</h3>" + "".join(
+                f"<details><summary><a href='{e(n)}'>{e(n)}</a></summary>"
+                f"<pre>{e(read_raw(f, n))}</pre></details>" for n in raws)
+
+        return (f"<section class='port' id='{anchor(p)}'>"
+                f"<div class='ph'><span class='pn mono'>{p['port']}/{e(p['proto'])}</span>"
+                f"<b>{e(p['service'] or '?')}</b>"
+                f"<span class='pv'>{e(version_string(p))}</span>{badges(info)}</div>"
+                f"<table class='kv2'>{kv_html}</table>"
+                f"{scripts_html}{notes_html}{cve_html}{raw_html}</section>")
 
     def status_rows():
         if not f.phase_status:
@@ -868,9 +1174,7 @@ def build_html_report(f):
             badge = "ok"
             if "timed out" in low or "timeout" in low:
                 badge = "bad"
-            elif "skip" in low:
-                badge = "warn"
-            elif "0 open" in low:
+            elif "skip" in low or "0 open" in low:
                 badge = "warn"
             out.append(f"<tr><td>{e(name)}</td>"
                        f"<td><span class='badge {badge}'>{e(st)}</span></td></tr>")
@@ -887,10 +1191,15 @@ def build_html_report(f):
     domain_line = f'<div class="kv"><span>Domain</span><b>{e(f.domain)}</b></div>' if f.domain else ""
     hosts_line = (f'<div class="kv"><span>Hostnames</span><b>{e(", ".join(f.hostnames))}</b></div>'
                   if f.hostnames else "")
+    other = general_notes(f)
+    other_block = ("<section><h2>Other notes / next steps</h2><ul class='findings'>"
+                   + "".join(f"<li class='loot'>{e(m)}</li>" for m in other) + "</ul></section>"
+                   if other else "")
     errors_block = ""
     if f.errors:
-        errors_block = (f'<section><h2>Notes / Errors</h2><ul class="findings">'
-                        f'{items(f.errors, "info", "")}</ul></section>')
+        errors_block = ("<section><h2>Notes / Errors</h2><ul class='findings'>"
+                        + "".join(f"<li class='info'>{e(x)}</li>" for x in f.errors) + "</ul></section>")
+    cards = "\n".join(port_card(p, info) for p, info in rows) or "<p class='muted'>No open ports.</p>"
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -905,44 +1214,59 @@ def build_html_report(f):
   * {{ box-sizing:border-box; }}
   body {{ margin:0; background:var(--bg); color:var(--ink);
     font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }}
-  .wrap {{ max-width:1000px; margin:0 auto; padding:28px 20px 60px; }}
+  a {{ color:var(--accent2); text-decoration:none; }} a:hover {{ text-decoration:underline; }}
+  .wrap {{ max-width:1100px; margin:0 auto; padding:28px 20px 60px; }}
   header {{ border-bottom:1px solid var(--line); padding-bottom:18px; margin-bottom:22px; }}
   h1 {{ font-size:22px; margin:0 0 6px; letter-spacing:.3px; }}
   h1 .ip {{ color:var(--accent); }}
   h2 {{ font-size:15px; text-transform:uppercase; letter-spacing:1.2px;
-    color:var(--muted); border-left:3px solid var(--accent); padding-left:10px; margin:28px 0 12px; }}
+    color:var(--muted); border-left:3px solid var(--accent); padding-left:10px; margin:30px 0 12px; }}
+  h3 {{ font-size:11px; text-transform:uppercase; letter-spacing:1.1px; color:var(--muted); margin:16px 0 6px; }}
   .meta {{ color:var(--muted); font-size:13px; }}
   .mono {{ font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }}
   .kv {{ display:inline-flex; gap:8px; margin:6px 16px 0 0; font-size:13px; color:var(--muted); }}
   .kv b {{ color:var(--ink); }}
   .cards {{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:18px 0 6px; }}
-  .stat {{ background:var(--card); border:1px solid var(--line); border-radius:10px;
-    padding:14px 16px; }}
+  .stat {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }}
   .stat .n {{ font-size:28px; font-weight:700; }}
   .stat .l {{ font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.8px; }}
   .stat.red .n {{ color:var(--red); }} .stat.amber .n {{ color:var(--amber); }}
   .stat.green .n {{ color:var(--green); }} .stat.blue .n {{ color:var(--blue); }}
   table {{ width:100%; border-collapse:collapse; background:var(--card2);
     border:1px solid var(--line); border-radius:10px; overflow:hidden; }}
-  th,td {{ text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); font-size:14px; }}
+  th,td {{ text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:top; }}
   th {{ background:#0c121a; color:var(--muted); text-transform:uppercase; font-size:11px; letter-spacing:1px; }}
-  tr:last-child td {{ border-bottom:none; }}
+  tr:last-child td, tr:last-child th {{ border-bottom:none; }}
+  table.kv2 th {{ width:90px; }} table.kv2 td {{ font-size:13px; }}
   ul.findings {{ list-style:none; margin:0; padding:0; }}
   ul.findings li {{ background:var(--card2); border:1px solid var(--line); border-left-width:4px;
-    border-radius:8px; padding:10px 14px; margin-bottom:8px; font-size:14px; }}
-  li.vuln {{ border-left-color:var(--red); }}
-  li.misconfig {{ border-left-color:var(--amber); }}
-  li.loot {{ border-left-color:var(--green); }}
-  li.info {{ border-left-color:var(--blue); }}
+    border-radius:8px; padding:9px 14px; margin-bottom:8px; font-size:14px; }}
+  ul.findings li.vuln {{ border-left-color:var(--red); }}
+  ul.findings li.misconfig {{ border-left-color:var(--amber); }}
+  ul.findings li.loot {{ border-left-color:var(--green); }}
+  ul.findings li.info {{ border-left-color:var(--blue); }}
   li.muted, .muted {{ color:var(--muted); }}
-  .badge {{ font-size:11px; padding:2px 8px; border-radius:20px; font-weight:600; }}
+  .tag {{ font-size:12px; color:var(--accent); margin-right:6px; }}
+  .badge {{ font-size:11px; padding:2px 8px; border-radius:20px; font-weight:600; white-space:nowrap; }}
   .badge.ok {{ background:rgba(159,239,0,.15); color:var(--green); }}
   .badge.warn {{ background:rgba(255,180,84,.15); color:var(--amber); }}
   .badge.bad {{ background:rgba(255,92,108,.15); color:var(--red); }}
+  .badge.info {{ background:rgba(46,200,255,.12); color:var(--blue); }}
   .chip {{ display:inline-block; font-size:11px; padding:3px 9px; border-radius:6px; margin:3px 4px 0 0;
     font-family:ui-monospace,monospace; }}
   .chip.ok {{ background:rgba(159,239,0,.12); color:var(--green); border:1px solid rgba(159,239,0,.3); }}
   .chip.off {{ background:#0c121a; color:var(--muted); border:1px solid var(--line); }}
+  section.port {{ background:var(--card); border:1px solid var(--line); border-radius:12px;
+    padding:16px 18px; margin-bottom:16px; scroll-margin-top:12px; }}
+  .ph {{ display:flex; flex-wrap:wrap; gap:10px; align-items:baseline; margin-bottom:10px; }}
+  .pn {{ color:var(--accent); font-weight:700; font-size:17px; }}
+  .pv {{ color:var(--ink); opacity:.85; }}
+  .sid {{ font-family:ui-monospace,monospace; font-size:12px; color:var(--accent2); margin-top:8px; }}
+  pre {{ background:#080b0f; border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin:4px 0 6px;
+    font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#c4cfda;
+    white-space:pre-wrap; word-break:break-word; max-height:380px; overflow:auto; }}
+  details {{ margin:4px 0; }}
+  summary {{ cursor:pointer; color:var(--muted); font-size:13px; }}
   footer {{ margin-top:34px; padding-top:16px; border-top:1px solid var(--line);
     color:var(--muted); font-size:12px; }}
 </style></head>
@@ -957,30 +1281,27 @@ def build_html_report(f):
     <div class="stat blue"><div class="n">{len(f.open_ports)}</div><div class="l">Open Ports</div></div>
     <div class="stat red"><div class="n">{len(f.vulns)}</div><div class="l">Vulnerabilities</div></div>
     <div class="stat amber"><div class="n">{len(f.misconfigs)}</div><div class="l">Misconfigs</div></div>
-    <div class="stat green"><div class="n">{len(f.loot)}</div><div class="l">Creds / Files</div></div>
+    <div class="stat green"><div class="n">{len(f.loot)}</div><div class="l">Creds / Files / Leads</div></div>
   </div>
+
+  <section><h2>Open Ports</h2>
+    <table><thead><tr><th>Port</th><th>Service</th><th>Version</th><th>Flags</th></tr></thead>
+    <tbody>{overview_rows()}</tbody></table>
+  </section>
+
+  <section><h2>Key Findings</h2>
+    <ul class="findings">{key_items()}</ul>
+  </section>
+
+  <h2>Port Details</h2>
+  {cards}
+
+  {other_block}
 
   <section><h2>Scan Status</h2>
     <table><thead><tr><th>Phase</th><th>Status</th></tr></thead>
     <tbody>{status_rows()}</tbody></table>
     <div style="margin-top:12px">{tools_html}</div>
-  </section>
-
-  <section><h2>Open Ports</h2>
-    <table><thead><tr><th>Port</th><th>Proto</th><th>Service</th><th>Version</th></tr></thead>
-    <tbody>{rows_ports()}</tbody></table>
-  </section>
-
-  <section><h2>Vulnerabilities</h2>
-    <ul class="findings">{items(f.vulns, "vuln", "None auto-detected — always verify manually.")}</ul>
-  </section>
-
-  <section><h2>Misconfigurations</h2>
-    <ul class="findings">{items(f.misconfigs, "misconfig", "None auto-detected.")}</ul>
-  </section>
-
-  <section><h2>Credentials / Users / Files / Shares</h2>
-    <ul class="findings">{items(f.loot, "loot", "None auto-detected.")}</ul>
   </section>
 
   {errors_block}
@@ -1048,7 +1369,7 @@ def main():
     if args.no_udp:
         f.phase_status["UDP scan (top 100)"] = "skipped (--no-udp)"
     for p in tcp_ports + udp_ports:
-        f.add_port(p["proto"], p["port"], p["service"], p["product"], p["version"])
+        f.add_port(p)
 
     if not tcp_ports and not udp_ports:
         print(color("\n[!] No open ports found. Host may be down or filtered "
@@ -1060,8 +1381,13 @@ def main():
         if detailed:
             f.open_ports = [p for p in f.open_ports if p["proto"] != "tcp"]
             for p in detailed:
-                f.add_port(p["proto"], p["port"], p["service"], p["product"], p["version"])
+                f.add_port(p)
             tcp_ports = detailed
+    if udp_ports:
+        udp_ports = scan_udp_detail(f, udp_ports)
+        f.open_ports = [p for p in f.open_ports if p["proto"] != "udp"]
+        for p in udp_ports:
+            f.add_port(p)
 
     # Phase 3
     if tcp_ports:
