@@ -2,6 +2,7 @@
 reports/
 **/reports/
 *_report/
+scan_*/
 !exposure_mapper/sample_report/
 
 # Release archives (source is committed unzipped)

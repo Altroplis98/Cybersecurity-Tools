@@ -19,6 +19,7 @@ Each one is then built, reviewed and documented so it's useful on real engagemen
 | Tool | Side | What it does | Version | Status |
 |---|---|---|---|---|
 | [**Exposure Mapper**](exposure_mapper/) | 🔴 Red + 🔵 Blue | Maps an organization's internet-facing attack surface (subdomains, open services, edge/VPN appliances, OT/ICS, TLS, DNS and email posture). Checks it against CVE, CISA KEV and EPSS, and produces a prioritized, ticket-ready HTML dashboard plus CSV/JSON exports. | v1.1.1 | ✅ Stable |
+| [**AutoRecon Lite**](autorecon_lite/) | 🔴 Red | Staged recon and enumeration for HTB/CPTS labs. Runs a full-port nmap scan, then per-service modules (SMB, LDAP, Kerberos, WinRM, DNS AXFR, HTTP vhosts, NFS, SNMP…), flags likely Domain Controllers, looks up exploits with searchsploit, and writes an HTML report. | v2 | ✅ Stable |
 
 *More tools coming. See the [roadmap](#-roadmap).*
 
@@ -45,6 +46,9 @@ See a [sample report](exposure_mapper/sample_report/) built from fictional demo 
 ```
 Cybersecurity-Tools/
 ├── README.md
+├── autorecon_lite/
+│   ├── autorecon_lite.py      # HTB/CPTS recon orchestrator (Kali/Parrot)
+│   └── README.md
 └── exposure_mapper/
     ├── exposure_mapper.py     # the tool
     ├── README.md              # usage, checks, prioritization
@@ -73,6 +77,7 @@ The review record for each tool is kept alongside it (e.g. [`exposure_mapper/REV
 ## 🗺️ Roadmap
 
 - [x] **Exposure Mapper v1:** free-source external attack-surface mapping
+- [x] **AutoRecon Lite v2:** HTB/CPTS recon with AD/DC, WinRM, NFS, TLS-vhost and HTML report support
 - [ ] **Exposure Mapper v2:** Shodan/Censys enrichment, ASN/RDAP netblock discovery, favicon/JARM pivots, scope-tiered scanning ([details](exposure_mapper/V2_ROADMAP.md))
 - [ ] More red and blue team tools as I go
 
