@@ -21,7 +21,7 @@ curl -sSL https://raw.githubusercontent.com/Altroplis98/Cybersecurity-Tools/main
 export PATH="$HOME/.local/bin:$PATH"     # or open a new terminal
 ```
 
-This clones the repo to `~/tools` and makes every tool executable. It links each tool as a command (`autorecon_lite`, `exposure_mapper`, `netmap_local`), adds missing Python modules, and lists any external tools you don't have.
+This clones the repo to `~/tools` and makes every tool executable. It links each tool as a command (`autorecon_lite`, `exposure_mapper`, `netmap_local`, `segscout`, `segscout-lite`), adds missing Python modules, and lists any external tools you don't have.
 Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOOLS_BIN`, `TOOLS_BRANCH`.
 
 ---
@@ -33,6 +33,7 @@ Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOO
 | [**Exposure Mapper**](exposure_mapper/) | 🔴 Red + 🔵 Blue | Maps an organization's internet-facing attack surface (subdomains, open services, edge/VPN appliances, OT/ICS, TLS, DNS and email posture). Checks it against CVE, CISA KEV and EPSS, and produces a prioritized, ticket-ready HTML dashboard plus CSV/JSON exports. | v1.1.1 | ✅ Stable |
 | [**AutoRecon Lite**](autorecon_lite/) | 🔴 Red | Staged recon and enumeration for HTB/CPTS labs. Runs a full-port nmap scan, then per-service modules (SMB, LDAP, Kerberos, WinRM, DNS AXFR, HTTP vhosts, NFS, SNMP…), flags likely Domain Controllers, looks up exploits with searchsploit, and writes an HTML report. | v2 | ✅ Stable |
 | [**NetMap Local**](netmap_local/) | 🔴 Red + 🔵 Blue | Reads a host's interfaces, routing table and ARP cache to find which internal networks it can actually reach. Flags routes to other segments (pivot targets / segmentation gaps) and writes a de-duplicated `ranges.txt` ready for a ping sweep. Read-only, no traffic. | v1 | ✅ Stable |
+| [**segscout**](segscout/) | 🔴 Red + 🔵 Blue | Finds live hosts across internal ranges (all of RFC 1918 by default) with TCP connect probes, no root needed. Segment mode tests which zones are reachable from where you stand against an allow/deny/only-these-ports policy, and merges runs from several VLANs into one source-to-zone matrix. Includes a bash-only version for pivot hosts. | v0.1 | 🧪 New |
 
 *More tools coming. See the [roadmap](#-roadmap).*
 
@@ -66,6 +67,13 @@ Cybersecurity-Tools/
 ├── netmap_local/
 │   ├── netmap_local.py        # find reachable internal networks from a foothold
 │   └── README.md
+├── segscout/
+│   ├── segscout.py            # live-host discovery + segmentation testing
+│   ├── segscout-lite.sh       # bash-only discovery for pivot hosts
+│   ├── install/install.sh     # standalone one-line installer
+│   ├── examples/zones.csv     # sample zone policy
+│   ├── tests/lab.sh           # loopback test lab (iptables)
+│   └── README.md
 └── exposure_mapper/
     ├── exposure_mapper.py     # the tool
     ├── README.md              # usage, checks, prioritization
@@ -96,6 +104,7 @@ The review record for each tool is kept alongside it (e.g. [`exposure_mapper/REV
 - [x] **Exposure Mapper v1:** free-source external attack-surface mapping
 - [x] **AutoRecon Lite v2:** HTB/CPTS recon with AD/DC, WinRM, NFS, TLS-vhost and HTML report support
 - [x] **NetMap Local v1:** reachable-network discovery from interfaces, routes and ARP for pivoting and segmentation testing
+- [x] **segscout v0.1:** live-host discovery across internal ranges and zone-by-zone segmentation testing with a policy matrix
 - [ ] **Exposure Mapper v2:** Shodan/Censys enrichment, ASN/RDAP netblock discovery, favicon/JARM pivots, scope-tiered scanning ([details](exposure_mapper/V2_ROADMAP.md))
 - [ ] More red and blue team tools as I go
 

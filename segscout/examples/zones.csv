@@ -1,0 +1,10 @@
+# Example zone file for: segscout segment --zones-file zones.csv
+# expect: allow | deny | only=PORTS (any other open port is a violation) | blank
+# canaries: known-live hosts in the zone, so "no answer" can be trusted as blocked
+name,cidrs,expect,canaries
+SERVERS,10.20.0.0/24,only=53;88;135;389;443;445,10.20.0.10
+OT-CELL-1,10.50.1.0/24,deny,10.50.1.20
+OT-CELL-2,10.50.2.0/24,deny,
+OT-DMZ,10.50.250.0/24,only=443;4840,
+MGMT,10.99.0.0/24 10.99.1.0/24,deny,10.99.0.5
+GUEST,192.168.100.0/24,deny,
