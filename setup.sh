@@ -105,6 +105,6 @@ command -v nmap >/dev/null 2>&1 || warn "nmap is missing. autorecon_lite needs i
 echo
 ok "Tools installed in $DIR"
 case ":$PATH:" in
-    *":$BIN:"*) ok "Ready. Try: autorecon_lite -h   |   exposure_mapper --demo" ;;
+    *":$BIN:"*) ok "Ready. Try: autorecon_lite -h   |   exposure_mapper --demo   |   netmap_local" ;;
     *) echo "    Run ${C}export PATH=\"$BIN:\$PATH\"${N} (or open a new shell), then try: autorecon_lite -h" ;;
 esac
