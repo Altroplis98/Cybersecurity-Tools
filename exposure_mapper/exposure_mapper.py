@@ -68,7 +68,7 @@ try:
 except BaseException:  # pragma: no cover  (broken installs can raise pyo3 PanicException)
     HAVE_CRYPTO = False
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 UA = f"ExposureMapper/{VERSION} (+authorized external exposure assessment)"
 SEV_ORDER = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 SEV_WEIGHT = {"critical": 25, "high": 10, "medium": 4, "low": 1, "info": 0}
@@ -571,8 +571,10 @@ class DNS:
             return False
 
 
-def ct_subdomains(domain, timeout=40):
-    """Certificate Transparency subdomains via crt.sh, falling back to CertSpotter."""
+def ct_subdomains(domain, timeout=40, codomains=None):
+    """Certificate Transparency subdomains via crt.sh, falling back to CertSpotter.
+    If `codomains` (dict) is given, other registrable domains that appear on the SAME
+    certificates (<=25 names, so not big shared-hosting certs) are recorded there."""
     names = set()
 
     def add(n):
@@ -581,14 +583,22 @@ def ct_subdomains(domain, timeout=40):
             if re.fullmatch(r"[a-z0-9.-]+", n):
                 names.add(n)
 
+    def cert_names(all_names):
+        all_names = [x.strip().lower().lstrip("*.").rstrip(".") for x in all_names if x.strip()]
+        for n in all_names:
+            add(n)
+        if codomains is not None and len(set(all_names)) <= 25:
+            for n in all_names:
+                if n and not (n == domain or n.endswith("." + domain)):
+                    codomains.setdefault(n, f"on the same certificate as {domain} names (CT log)")
+
     for attempt in range(2):
         try:
             url = f"https://crt.sh/?q=%25.{urllib.parse.quote(domain)}&output=json"
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 for row in json.loads(r.read().decode("utf-8", "replace") or "[]"):
-                    for n in str(row.get("name_value", "")).split("\n"):
-                        add(n)
+                    cert_names(str(row.get("name_value", "")).split("\n") + [str(row.get("common_name", ""))])
             log(f"crt.sh: {len(names)} names for {domain}")
             return names, "crt.sh"
         except Exception as e:
@@ -600,8 +610,7 @@ def ct_subdomains(domain, timeout=40):
         req = urllib.request.Request(url, headers={"User-Agent": UA})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             for row in json.loads(r.read().decode("utf-8", "replace")):
-                for n in row.get("dns_names", []):
-                    add(n)
+                cert_names(row.get("dns_names", []))
         log(f"CertSpotter: {len(names)} names for {domain}")
         return names, "certspotter"
     except Exception as e:
@@ -705,6 +714,250 @@ def load_threat_feeds(cves, timeout=20):
         except Exception as e:
             log(f"EPSS feed unavailable ({e})", "!")
     return kev, epss
+
+
+# --------------------------------------------------------------------------- #
+# Related-domain discovery (other domains the same organization owns)
+# --------------------------------------------------------------------------- #
+
+# Second-level public suffixes we see in practice (no external PSL dependency)
+MULTI_SUFFIXES = {
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "com.mx", "org.mx", "com.br", "com.au", "net.au",
+    "org.au", "co.in", "net.in", "org.in", "co.jp", "co.nz", "co.za", "com.cn", "com.hk", "com.sg", "com.tw",
+    "com.tr", "com.ar", "com.co", "com.pe", "com.my", "co.kr", "co.id", "com.ph", "com.vn", "co.th", "com.sa",
+    "com.eg", "co.il", "com.pl", "com.es", "co.ke", "com.ng",
+}
+# Vendors / platforms that show up in CNAMEs, links and certs but are not owned by the target
+VENDOR_DOMAINS = {
+    "amazonaws.com", "cloudfront.net", "awsdns.com", "azurewebsites.net", "azureedge.net", "azurefd.net",
+    "windows.net", "cloudapp.net", "trafficmanager.net", "microsoft.com", "microsoftonline.com", "office.com",
+    "outlook.com", "office365.com", "lync.com", "live.com", "sharepoint.com", "onmicrosoft.com", "cloud.microsoft",
+    "google.com", "googleapis.com", "googleusercontent.com", "gstatic.com", "googletagmanager.com", "youtube.com",
+    "facebook.com", "fb.com", "instagram.com", "twitter.com", "x.com", "linkedin.com", "pinterest.com", "tiktok.com",
+    "cloudflare.com", "cloudflare.net", "akamai.net", "akamaiedge.net", "edgekey.net", "edgesuite.net", "fastly.net",
+    "platform.sh", "platformsh.site", "netlify.app", "vercel.app", "herokuapp.com", "github.io", "wpengine.com",
+    "shopify.com", "myshopify.com", "squarespace.com", "wixdns.net", "hubspot.com", "hubspot.net", "hs-sites.com",
+    "mktoweb.com", "mktossl.com", "marketo.com", "salesforce.com", "force.com", "pardot.com", "zendesk.com",
+    "jobs2web.com", "successfactors.com", "workday.com", "myworkdayjobs.com", "icims.com", "greenhouse.io",
+    "okta.com", "oktapreview.com", "auth0.com", "mimecast.com", "proofpoint.com", "pphosted.com", "vali.email",
+    "dmarcanalyzer.com", "agari.com", "sendgrid.net", "mailchimp.com", "mcsv.net", "kineoedition.com",
+    "websitewelcome.com", "hostgator.com", "whsecure.net", "mivamerchant.net", "godaddy.com", "secureserver.net",
+    "wordpress.com", "wp.com", "statuspage.io", "atlassian.net", "zoom.us", "doubleclick.net", "bing.com",
+    "apple.com", "adobe.com", "typekit.net", "jsdelivr.net", "cdnjs.cloudflare.com", "bootstrapcdn.com",
+}
+VENDOR_ORGS = re.compile(r"amazon|microsoft|google|cloudflare|akamai|fastly|let'?s encrypt|digicert|sectigo|entrust|"
+                         r"godaddy|salesforce|okta|zendesk|hubspot|shopify|automattic|github|heroku|platform\.sh|"
+                         r"websitewelcome|hostgator|newfold|mimecast|proofpoint|marketo|adobe|sap se|workday", re.I)
+VARIANT_TLDS = ["com", "net", "org", "us", "ca", "mx", "com.mx", "co.uk", "uk", "de", "fr", "it", "es", "nl", "eu",
+                "in", "co.in", "cn", "com.cn", "com.au", "com.br", "jp", "co", "io", "info", "biz", "asia", "ae", "sg"]
+GENERIC_DMARC_TOKENS = re.compile(r"^(dmarc|dmarc_agg|dmarc-reports?|rua|ruf|reports?|postmaster|abuse|admin)$", re.I)
+
+
+def registrable(name):
+    """'a.b.example.co.uk' -> 'example.co.uk' (small built-in suffix list)."""
+    parts = (name or "").lower().strip(".").split(".")
+    if len(parts) < 2:
+        return ""
+    if ".".join(parts[-2:]) in MULTI_SUFFIXES and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
+def base_label(domain):
+    reg = registrable(domain)
+    return reg.split(".")[0] if reg else ""
+
+
+def is_vendor(domain):
+    reg = registrable(domain)
+    return not reg or reg in VENDOR_DOMAINS or any(reg == registrable(s) for s in SHARED_INFRA)
+
+
+def org_keywords(domains):
+    """Brand keywords from the seed domains: {'sloan', 'flushmate'} from sloan.com / eflushmate.com / sloanwatertechnology.co.uk."""
+    labels = sorted({base_label(d) for d in domains if len(base_label(d)) >= 4}, key=len)
+    kws = []
+    for l in labels:
+        if not any(k in l for k in kws):
+            kws.append(l)
+    return kws
+
+
+def _http_get(url, timeout, data=None, headers=None):
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.geturl(), r.read(400000).decode("utf-8", "replace")
+
+
+def m365_tenant_domains(domain, timeout=15):
+    """Domains registered in the same Microsoft 365 tenant (Autodiscover GetFederationInformation).
+    Best-effort: Microsoft has restricted this endpoint, so it may return few or no domains."""
+    body = f"""<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:exm="http://schemas.microsoft.com/exchange/services/2006/messages" xmlns:ext="http://schemas.microsoft.com/exchange/services/2006/types" xmlns:a="http://www.w3.org/2005/08/addressing" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+<soap:Header><a:Action soap:mustUnderstand="1">http://schemas.microsoft.com/exchange/2010/Autodiscover/Autodiscover/GetFederationInformation</a:Action>
+<a:To soap:mustUnderstand="1">https://autodiscover-s.outlook.com/autodiscover/autodiscover.svc</a:To>
+<a:ReplyTo><a:Address>http://www.w3.org/2005/08/addressing/anonymous</a:Address></a:ReplyTo></soap:Header>
+<soap:Body><GetFederationInformationRequestMessage xmlns="http://schemas.microsoft.com/exchange/2010/Autodiscover">
+<Request><Domain>{domain}</Domain></Request></GetFederationInformationRequestMessage></soap:Body></soap:Envelope>"""
+    try:
+        _, text = _http_get("https://autodiscover-s.outlook.com/autodiscover/autodiscover.svc", timeout, body.encode(),
+                            {"Content-Type": "text/xml; charset=utf-8", "User-Agent": "AutodiscoverClient",
+                             "SOAPAction": '"http://schemas.microsoft.com/exchange/2010/Autodiscover/Autodiscover/GetFederationInformation"'})
+    except Exception as e:
+        log(f"M365 tenant domain lookup failed for {domain}: {e.__class__.__name__}", "!")
+        return None, []
+    doms = sorted({d.strip().lower() for d in re.findall(r"<Domain>([^<]+)</Domain>", text)})
+    tenant = next((d.split(".")[0] for d in doms if d.endswith(".onmicrosoft.com") and ".mail." not in d), None)
+    return tenant, [d for d in doms if not d.endswith("onmicrosoft.com")]
+
+
+def crtsh_by_org(org, timeout=60):
+    """Domains on certificates whose Subject Organization equals `org` (OV/EV certificates)."""
+    names = set()
+    try:
+        _, text = _http_get(f"https://crt.sh/?O={urllib.parse.quote(org)}&output=json", timeout)
+        for row in json.loads(text or "[]"):
+            for n in str(row.get("name_value", "")).split("\n"):
+                n = n.strip().lower().lstrip("*.").rstrip(".")
+                if re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", n):
+                    names.add(registrable(n))
+        log(f"crt.sh organization '{org}': {len(names)} registrable domains")
+    except Exception as e:
+        log(f"crt.sh organization search failed for '{org}': {e}", "!")
+    return names
+
+
+def homepage_links(domain, timeout=12):
+    """(final_url_domain, {linked registrable domains}) from the site's homepage."""
+    for scheme in ("https", "http"):
+        try:
+            final, html_text = _http_get(f"{scheme}://{domain}/", timeout)
+            hosts = {urllib.parse.urlparse(h).hostname or "" for h in re.findall(r"""href=["'](https?://[^"'\s>]+)""", html_text, re.I)}
+            return urllib.parse.urlparse(final).hostname or "", {registrable(h) for h in hosts if h}
+        except Exception:
+            continue
+    return "", set()
+
+
+class RelatedDomains:
+    """Collects candidate sister domains with evidence and a confidence score.
+    Candidates are reported, not scanned, unless the user opts in (--scan-related)."""
+
+    WEIGHTS = {"m365-tenant": 4, "shared-cert": 3, "served-cert-san": 3, "cert-org": 3, "redirect": 3,
+               "cname-target": 2, "dmarc-report-token": 3, "homepage-link": 1, "tld-variant": 0, "shared-mx": 1}
+
+    def __init__(self, seeds, dnsr, timeout=15):
+        self.seeds = {registrable(s) for s in seeds}
+        self.dns, self.timeout = dnsr, timeout
+        self.kws = org_keywords(seeds)
+        self.cands = {}
+
+    def add(self, domain, source, evidence):
+        reg = registrable(domain)
+        if not reg or reg in self.seeds or is_vendor(reg) or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", reg):
+            return
+        c = self.cands.setdefault(reg, {"domain": reg, "sources": set(), "evidence": []})
+        if source not in c["sources"]:
+            c["sources"].add(source)
+            c["evidence"].append(f"{source}: {evidence}"[:200])
+
+    def score(self, c):
+        s = sum(self.WEIGHTS.get(src, 1) for src in c["sources"])
+        if any(k in c["domain"].split(".")[0] for k in self.kws):
+            s += 1
+        return s
+
+    # ---- passive sources -------------------------------------------------------
+    def from_ct_codomains(self, codomains):
+        for dom, ev in codomains.items():
+            self.add(dom, "shared-cert", ev)
+
+    def from_m365(self, seed):
+        tenant, doms = m365_tenant_domains(seed, self.timeout)
+        for d in doms:
+            self.add(d, "m365-tenant", f"same Microsoft 365 tenant as {seed}" + (f" ({tenant})" if tenant else ""))
+        return tenant, doms
+
+    def from_org_names(self, orgs):
+        for org in sorted(orgs):
+            for d in crtsh_by_org(org, self.timeout * 4):
+                self.add(d, "cert-org", f"certificate issued to organization '{org}'")
+
+    def from_homepages(self, domains):
+        for d in sorted(domains):
+            final_host, links = homepage_links(d, self.timeout)
+            if final_host and registrable(final_host) != registrable(d):
+                self.add(final_host, "redirect", f"{d} redirects to {final_host}")
+            for l in links:
+                if any(k in l.split(".")[0] for k in self.kws):  # only brand-matching links; others are usually partners
+                    self.add(l, "homepage-link", f"linked from https://{d}/")
+
+    def from_cnames(self, hosts):
+        for h in hosts.values():
+            for t in h.get("cname_chain", []):
+                reg = registrable(t)
+                if any(k in reg.split(".")[0] for k in self.kws):
+                    self.add(reg, "cname-target", f"{h['name']} -> {t}")
+
+    def from_served_certs(self, services, in_scope):
+        orgs = set()
+        for s in services:
+            for t in s.get("tls", []):
+                c = t["cert"]
+                sans = [n.lower().lstrip("*.") for n in c.get("sans", [])]
+                if not any(in_scope(n) for n in sans) or len(sans) > 25:
+                    continue  # only certs that actually cover our names; skip big shared/hosting certs
+                for n in sans:
+                    if not in_scope(n):
+                        self.add(n, "served-cert-san", f"SAN on the certificate served by {t['sni'] or s['ip']}:{s['port']}")
+                o = (c.get("subject_o") or "").strip()
+                if o and not VENDOR_ORGS.search(o):
+                    orgs.add(o)
+        return orgs
+
+    def tld_variants(self, posture):
+        """Brand-name lookalikes on other TLDs. Reported for brand protection; ownership needs a corroborating signal."""
+        seed_mx = {m.split()[-1].rstrip(".").lower() for p in posture.values() for m in p.get("mx", [])}
+        seed_tokens = set()
+        for p in posture.values():
+            for rec in p.get("dmarc", []):
+                for local in re.findall(r"mailto:([^@;,\s]+)@", rec):
+                    if not GENERIC_DMARC_TOKENS.match(local) and len(local) >= 8:
+                        seed_tokens.add(local.lower())
+        bases = sorted({base_label(s) for s in self.seeds if base_label(s)})
+        cands = [f"{b}.{t}" for b in bases for t in VARIANT_TLDS]
+        cands = [c for c in cands if registrable(c) not in self.seeds]
+
+        def check(dom):
+            st, ns = self.dns.query(dom, "NS")
+            if st != "ok" or not ns:
+                return None
+            mx = {m.split()[-1].rstrip(".").lower() for m in self.dns.query(dom, "MX")[1]}
+            dm = " ".join(self.dns.query(f"_dmarc.{dom}", "TXT")[1]).lower()
+            return dom, mx, dm
+
+        with cf.ThreadPoolExecutor(max_workers=20) as ex:
+            for res in ex.map(check, cands):
+                if not res:
+                    continue
+                dom, mx, dm = res
+                self.add(dom, "tld-variant", "same brand name on another TLD (registered)")
+                if mx and mx & seed_mx and not all(is_vendor(m) for m in mx & seed_mx):
+                    self.add(dom, "shared-mx", f"same MX as seed domains ({', '.join(sorted(mx & seed_mx))})")
+                tok = next((t for t in seed_tokens if t in dm), None)
+                if tok:
+                    self.add(dom, "dmarc-report-token", f"DMARC reports go to the same unique mailbox ({tok}@...)")
+
+    def results(self):
+        out = []
+        for c in self.cands.values():
+            sc = self.score(c)
+            out.append({"domain": c["domain"], "score": sc, "sources": sorted(c["sources"]), "evidence": c["evidence"],
+                        "confidence": "high" if sc >= 4 else "medium" if sc >= 2 else "low",
+                        "brand_match": any(k in c["domain"].split(".")[0] for k in self.kws)})
+        for r in out:  # does it resolve / have a website?
+            r["resolves"] = bool(self.dns.query(r["domain"], "A")[1] or self.dns.query(f"www.{r['domain']}", "A")[1])
+        return sorted(out, key=lambda r: (-r["score"], r["domain"]))
 
 
 # --------------------------------------------------------------------------- #
@@ -812,7 +1065,7 @@ def dechunk(b):
 
 def parse_cert(der):
     c = {"subject_cn": "", "issuer": "", "not_before": "", "not_after": "", "sans": [],
-         "sig_alg": "", "key": "", "key_bits": None, "self_signed": False, "serial": ""}
+         "sig_alg": "", "key": "", "key_bits": None, "self_signed": False, "serial": "", "subject_o": ""}
     if HAVE_CRYPTO:
         try:
             cert = x509.load_der_x509_certificate(der)
@@ -822,6 +1075,7 @@ def parse_cert(der):
                 return v[0].value if v else ""
             from cryptography.x509.oid import NameOID
             c["subject_cn"] = attr(cert.subject, NameOID.COMMON_NAME)
+            c["subject_o"] = attr(cert.subject, NameOID.ORGANIZATION_NAME)
             c["issuer"] = attr(cert.issuer, NameOID.ORGANIZATION_NAME) or attr(cert.issuer, NameOID.COMMON_NAME)
             nb = getattr(cert, "not_valid_before_utc", None) or cert.not_valid_before.replace(tzinfo=dt.timezone.utc)
             na = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after.replace(tzinfo=dt.timezone.utc)
@@ -855,6 +1109,7 @@ def parse_cert(der):
         subj = {k: v for t in d.get("subject", ()) for k, v in t}
         iss = {k: v for t in d.get("issuer", ()) for k, v in t}
         c["subject_cn"] = subj.get("commonName", "")
+        c["subject_o"] = subj.get("organizationName", "")
         c["issuer"] = iss.get("organizationName") or iss.get("commonName", "")
         fmt = "%b %d %H:%M:%S %Y %Z"
         c["not_after"] = dt.datetime.strptime(d["notAfter"], fmt).replace(tzinfo=dt.timezone.utc).isoformat()
@@ -1009,32 +1264,16 @@ class Collector:
 
     def run(self):
         a = self.a
-        self.obs.update({"internal_ips": [], "ip_meta": {}, "m365": {}})
+        self.obs.update({"internal_ips": [], "ip_meta": {}, "m365": {}, "related": [], "related_scanned": [],
+                         "related_orgs": [], "m365_tenant": None})
         names = {}
-        for d in a.domains:
-            log(f"DNS posture for {d}")
-            self.obs["domains"][d] = dns_posture(self.dns, d)
-            if not a.no_m365:
-                self.obs["m365"][d] = m365_realm(d)
-            for n in (d, f"www.{d}"):
-                names.setdefault(n, set()).add("seed")
-            if not a.no_ct:
-                ct, src = ct_subdomains(d)
-                self.obs["ct_source"][d] = src
-                if src is None:
-                    self.obs["errors"].append(f"Certificate Transparency lookup failed for {d}; subdomain coverage reduced.")
-                for n in ct:
-                    names.setdefault(n, set()).add("ct")
-            if not a.no_brute:
-                words = list(BRUTE_WORDS)
-                if a.wordlist:
-                    with open(a.wordlist, encoding="utf-8", errors="ignore") as f:
-                        words += [w.strip().lower() for w in f if w.strip() and not w.startswith("#")]
-                found, wild = brute_subdomains(self.dns, d, sorted(set(words)), a.threads)
-                self.obs["domains"][d]["wildcard"] = wild
-                log(f"brute force: {len(found)} names for {d}" + (f" (wildcard {wild})" if wild else ""))
-                for n in found:
-                    names.setdefault(n, set()).add("brute")
+        self.codomains = {}
+        for d in list(a.domains):
+            self._seed(d, names)
+        self.rel = None
+        if not a.no_related:
+            self.rel = RelatedDomains(a.domains, self.dns)
+            self._related_passive(names)
         names = {n: s for n, s in names.items() if not self._excluded(n)}
         if len(names) > a.max_hosts:
             # Keep the highest-value names: seeds, edge/remote-access keywords, wordlist hits, then CT.
@@ -1056,6 +1295,7 @@ class Collector:
         if a.passive:
             log("Passive mode: skipping port scans and HTTP/TLS probes")
             self.takeover_checks()
+            self._related_finish()
             return self.obs
         self.scanned = set()
         self._scan_round(set(self.ip_hosts))
@@ -1087,7 +1327,76 @@ class Collector:
             if fresh_ips:
                 self._scan_round(fresh_ips)
         self.takeover_checks()
+        self._related_finish()
         return self.obs
+
+    def _seed(self, d, names):
+        """DNS posture + CT + wordlist discovery for one root domain."""
+        a = self.a
+        log(f"DNS posture for {d}")
+        self.obs["domains"][d] = dns_posture(self.dns, d)
+        if not a.no_m365:
+            self.obs["m365"][d] = m365_realm(d)
+        for n in (d, f"www.{d}"):
+            names.setdefault(n, set()).add("seed")
+        if not a.no_ct:
+            ct, src = ct_subdomains(d, codomains=self.codomains)
+            self.obs["ct_source"][d] = src
+            if src is None:
+                self.obs["errors"].append(f"Certificate Transparency lookup failed for {d}; subdomain coverage reduced.")
+            for n in ct:
+                names.setdefault(n, set()).add("ct")
+        if not a.no_brute:
+            words = list(BRUTE_WORDS)
+            if a.wordlist:
+                with open(a.wordlist, encoding="utf-8", errors="ignore") as f:
+                    words += [w.strip().lower() for w in f if w.strip() and not w.startswith("#")]
+            found, wild = brute_subdomains(self.dns, d, sorted(set(words)), a.threads)
+            self.obs["domains"][d]["wildcard"] = wild
+            log(f"brute force: {len(found)} names for {d}" + (f" (wildcard {wild})" if wild else ""))
+            for n in found:
+                names.setdefault(n, set()).add("brute")
+
+    def _related_passive(self, names):
+        """Find sister domains before scanning; optionally pull high-confidence ones into scope."""
+        a, rel = self.a, self.rel
+        log("Related-domain discovery (passive: CT co-domains, M365 tenant, redirects/links, TLD variants)")
+        rel.from_ct_codomains(self.codomains)
+        if not a.no_m365:
+            for d in a.domains:
+                tenant, doms = rel.from_m365(d)
+                if tenant:
+                    self.obs["m365_tenant"] = tenant
+                if doms:
+                    break  # one tenant answer covers the whole tenant
+        if a.org_name:
+            rel.from_org_names(set(a.org_name))
+        rel.from_homepages(a.domains)
+        if not a.no_tld_variants:
+            rel.tld_variants(self.obs["domains"])
+        if a.scan_related:
+            for r in rel.results():
+                if r["confidence"] == "high" and r["resolves"] and r["domain"] not in a.domains \
+                        and len(self.obs["related_scanned"]) < a.max_related:
+                    log(f"Adding related domain to scope (--scan-related): {r['domain']} ({', '.join(r['sources'])})", "+")
+                    a.domains.append(r["domain"])
+                    self.obs["related_scanned"].append(r["domain"])
+                    self._seed(r["domain"], names)
+            rel.seeds |= {registrable(d) for d in a.domains}
+
+    def _related_finish(self):
+        if not self.rel:
+            return
+        self.rel.from_cnames(self.obs["hosts"])
+        orgs = self.rel.from_served_certs(self.obs["services"], self._in_scope_name)
+        orgs -= set(self.a.org_name or [])
+        self.obs["related_orgs"] = sorted(orgs | set(self.a.org_name or []))
+        if orgs and not self.a.no_ct:
+            self.rel.from_org_names(orgs)
+        res = self.rel.results()
+        self.obs["related"] = [r for r in res if r["domain"] not in self.a.domains]
+        hi = sum(1 for r in self.obs["related"] if r["confidence"] == "high")
+        log(f"Related domains: {len(self.obs['related'])} candidates ({hi} high confidence) - see related_domains.txt")
 
     # -- helpers ---------------------------------------------------------------
     def _excluded(self, n):
@@ -1546,6 +1855,14 @@ def analyze(obs, now=None, kev_feed=None, epss=None):
               "Move internal records to split-horizon/internal DNS.", evidence=f"{item['host']} -> {item['ip']}",
               group="Internal IPs in public DNS")
 
+    for r in obs.get("related", []):
+        if r["confidence"] == "high":
+            F.add("low", "Asset Hygiene", r["domain"], "Domain likely owned by the organization but not in scan scope",
+                  "Unmonitored domains are a common source of forgotten, unpatched sites and subdomain takeovers.",
+                  "Confirm ownership; add it to the domains list for the next run (see related_domains.txt) or retire it.",
+                  evidence="; ".join(r["evidence"][:3]), group="Out-of-scope related domain", validated=False,
+                  asset_class="DNS / email")
+
     # --- Takeover ---------------------------------------------------------------
     for h in obs["hosts"].values():
         tk = h.get("takeover")
@@ -1899,8 +2216,15 @@ def build_report(obs, findings, meta, fixed=None):
                      "wildcard": p.get("wildcard", []), "spf_netblocks": p.get("spf_netblocks", []),
                      "spf_includes": p.get("spf_includes", []), "dangling": p.get("dangling_targets", []),
                      "m365": (realm.get("namespace", "") + (f" -> {realm['federated_idp']}" if realm.get("federated_idp") else "")) or "n/a"})
+    related = [{**r, "evidence": r["evidence"][:4]} for r in obs.get("related", [])]
+    summ["related_high"] = sum(1 for r in related if r["confidence"] == "high")
+    summ["related_total"] = len(related)
+    if summ["related_high"]:
+        summ["narrative"].insert(len(summ["narrative"]) - 1,
+                                 f"{summ['related_high']} other domain(s) appear to belong to the organization but were not in scope; "
+                                 "confirm ownership and add them to the next scan.")
     return {"meta": meta, "summary": summ, "findings": findings, "services": services, "hosts": hosts,
-            "dns": dnsp, "errors": obs.get("errors", [])}
+            "dns": dnsp, "related": related, "errors": obs.get("errors", [])}
 
 
 def _csv_safe(v):
@@ -1937,6 +2261,16 @@ def write_outputs(report, outdir):
     wcsv("hosts.csv", ["hostname", "ipv4", "ipv6", "cname_chain", "sources", "tags"],
          [[h["name"], " ".join(h["a"]), " ".join(h["aaaa"]), " -> ".join(h["cname"]), " ".join(h["sources"]), " ".join(h["tags"])]
           for h in report["hosts"]])
+    rel = report.get("related", [])
+    wcsv("related_domains.csv", ["domain", "confidence", "score", "resolves", "brand_match", "sources", "evidence"],
+         [[r["domain"], r["confidence"], r["score"], r["resolves"], r["brand_match"], " ".join(r["sources"]),
+           " | ".join(r["evidence"])] for r in rel])
+    with open(os.path.join(outdir, "related_domains.txt"), "w", encoding="utf-8") as f:
+        f.write("# Candidate domains owned by the same organization (high + medium confidence).\n"
+                "# VERIFY OWNERSHIP before scanning, then use: --domains-file related_domains.txt\n")
+        for r in rel:
+            if r["confidence"] in ("high", "medium"):
+                f.write(f"{r['domain']}    # {r['confidence']}: {', '.join(r['sources'])}\n")
     data = json.dumps(report, default=str).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     data = data.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     head, tail = DASHBOARD_HTML.split("__REPORT_JSON__", 1)
@@ -2014,6 +2348,7 @@ details summary{cursor:pointer;color:var(--low)}
 <h2>Exposed services</h2><div class="card"><div class="controls"><input id="sq" placeholder="Filter services..." size="30"></div><table id="svc"><thead><tr><th>Worst finding</th><th>IP</th><th>Port</th><th>Service</th><th>Class</th><th>Software</th><th>Hostnames</th><th>Banner / title</th></tr></thead><tbody></tbody></table></div>
 <h2>TLS certificates</h2><div class="card"><table id="certs"><thead><tr><th>Host</th><th>Port</th><th>Subject CN</th><th>Issuer</th><th>Expires</th><th>Days left</th><th>Key / Sig</th><th>Trust</th></tr></thead><tbody></tbody></table></div>
 <h2>DNS, email &amp; identity posture</h2><div class="card"><table id="dns"><thead><tr><th>Domain</th><th>SPF</th><th>DMARC</th><th>CAA</th><th>DNSSEC</th><th>MTA-STS</th><th>Zone transfer</th><th>M365 tenant</th><th>MX / NS / SPF netblocks</th></tr></thead><tbody></tbody></table></div>
+<h2>Related domains (not in scope)</h2><div class="card"><p class="mute" id="relnote"></p><table id="related"><thead><tr><th>Confidence</th><th>Domain</th><th>Resolves</th><th>Evidence</th></tr></thead><tbody></tbody></table></div>
 <h2>Asset inventory</h2><div class="card"><div class="controls"><input id="hq" placeholder="Filter hosts..." size="30"></div><table id="hosts"><thead><tr><th>Hostname</th><th>IPv4</th><th>CNAME chain</th><th>Source</th><th>Tags</th></tr></thead><tbody></tbody></table></div>
 <h2>Scope, methodology &amp; limitations</h2><div class="card" id="method"></div>
 </main>
@@ -2048,6 +2383,7 @@ kp(S.ips+' / '+S.services,'Public IPs / open services');
 kp(S.live_hosts+' / '+S.hostnames,'Live / discovered hostnames');
 kp(S.certs_expired+' / '+S.certs_expiring_30,'Certs expired / ≤30 days',S.certs_expired?'var(--crit)':'');
 if(M.baseline)kp(S.new+' / '+S.fixed.length,'New / fixed since baseline');
+kp((S.related_high||0)+' / '+(S.related_total||0),'Related domains: high / total',S.related_high?'var(--med)':'');
 document.getElementById('cov').textContent=`Coverage & confidence: ${S.validated} findings directly validated, ${S.needs_validation} inferred (banner/version or unconfirmed) and marked "needs validation". `+
  `Not covered: UDP (IKE, SNMP), ports outside the curated list, VPN firmware versions, hosts not in CT/DNS. See limitations below.`;
 const tot=SEV.reduce((a,s)=>a+S.severity[s],0)||1;const bar=document.getElementById('sevbar'),leg=document.getElementById('sevleg');
@@ -2107,6 +2443,15 @@ const db=document.querySelector('#dns tbody');R.dns.forEach(d=>{const yn=(v)=>el
  el('td',{class:pol==='reject'?'good':pol?'warn':'bad'},dm||'Missing'),yn(d.caa),yn(d.dnssec),yn(d.mta_sts),el('td',{class:d.axfr_open.length?'bad':'good'},d.axfr_open.length?'OPEN: '+d.axfr_open.join(', '):'Refused'),
  el('td',null,d.m365),el('td',{class:'mono'},'MX: '+(d.mx.join(', ')||'none'),el('br'),'NS: '+d.ns.join(', '),d.spf_netblocks.length?el('div',null,'SPF netblocks: '+d.spf_netblocks.join(', ')):null,
  d.dangling.length?el('div',{class:'bad'},'Dangling: '+d.dangling.join(', ')):null,d.wildcard.length?el('div',{class:'warn'},'Wildcard DNS: '+d.wildcard.join(', ')):null)));});
+// related
+const rb=document.querySelector('#related tbody');const RC={high:'high',medium:'medium',low:'low'};
+document.getElementById('relnote').textContent=`Other domains that appear to belong to the organization. They were NOT scanned`+
+ ((M.related_scanned||[]).length?` (except ${M.related_scanned.join(', ')}, added with --scan-related)`:'')+
+ `. Verify ownership, then add them with --domains-file related_domains.txt.`+(M.m365_tenant?` M365 tenant: ${M.m365_tenant}.`:'')+
+ ((M.related_orgs||[]).length?` Certificate organization(s): ${M.related_orgs.join('; ')}.`:'');
+(R.related||[]).forEach(r=>rb.appendChild(el('tr',null,el('td',null,el('span',{class:'sev '+RC[r.confidence]},r.confidence),el('div',{class:'mute'},'score '+r.score)),
+ el('td',{class:'mono'},r.domain),el('td',{class:r.resolves?'good':'mute'},r.resolves?'Yes':'No'),el('td',null,el('ul',{style:'margin:0;padding-left:18px'},...r.evidence.map(e=>el('li',null,e)))))));
+if(!(R.related||[]).length)empty(rb,4,'No related domains found (or discovery disabled).');
 // hosts
 const hb=document.querySelector('#hosts tbody');function renderH(){const q=document.getElementById('hq').value.toLowerCase();hb.textContent='';
  R.hosts.filter(h=>!q||JSON.stringify(h).toLowerCase().includes(q)).forEach(h=>hb.appendChild(el('tr',null,el('td',{class:'mono'},h.name),el('td',{class:'mono'},h.a.join(', ')),el('td',{class:'mono'},h.cname.join(' → ')),el('td',null,tags(h.sources)),el('td',null,tags(h.tags)))));}
@@ -2253,7 +2598,17 @@ def demo_observations():
             "ct_source": {"acme-demo.test": "demo"},
             "internal_ips": [{"host": "intranet.acme-demo.test", "ip": "10.10.4.20"}],
             "m365": {"acme-demo.test": {"namespace": "Federated", "brand": "Acme", "federated_idp": "sts.acme-demo.test"}},
-            "ip_meta": {}}
+            "ip_meta": {},
+            "related": [
+                {"domain": "acme-industrial.test", "score": 7, "confidence": "high", "resolves": True, "brand_match": True,
+                 "sources": ["m365-tenant", "shared-cert"], "evidence": ["m365-tenant: same Microsoft 365 tenant as acme-demo.test (acmedemo)",
+                 "shared-cert: on the same certificate as acme-demo.test names (CT log)"]},
+                {"domain": "acmeparts.test", "score": 4, "confidence": "high", "resolves": True, "brand_match": True,
+                 "sources": ["cname-target", "served-cert-san"], "evidence": ["cname-target: shop.acme-demo.test -> store.acmeparts.test",
+                 "served-cert-san: SAN on the certificate served by files.acme-demo.test:443"]},
+                {"domain": "acme-demo.example", "score": 1, "confidence": "low", "resolves": False, "brand_match": True,
+                 "sources": ["tld-variant"], "evidence": ["tld-variant: same brand name on another TLD (registered)"]}],
+            "related_orgs": ["Acme Manufacturing Inc."], "m365_tenant": "acmedemo", "related_scanned": []}
 
 
 # --------------------------------------------------------------------------- #
@@ -2302,6 +2657,7 @@ LIMITATIONS = [
     "Hosts on shared CDN/SaaS infrastructure (CNAME, Cloudflare ranges or CDN reverse DNS) were limited to web checks to avoid scanning third-party tenants.",
     "Non-public addresses found in public DNS are reported but never scanned. IPv6 is scanned only with --ipv6.",
     "Single TCP connect attempt per port; transient loss can cause misses. Hosts answering on >80% of ports are treated as tarpits.",
+    "Related domains come from CT co-domains, the M365 tenant, certificate organization, redirects/links, CNAMEs and TLD variants. Reverse-WHOIS (paid) is not used, so domains with no shared certificate, tenant or link may still be missed. Ownership of every candidate must be confirmed before scanning.",
     "v2: Shodan/Censys enrichment will add historical services, non-standard ports, ASN/netblock discovery and vendor firmware versions.",
 ]
 
@@ -2322,7 +2678,14 @@ def main(argv=None):
     ap.add_argument("--no-ct", action="store_true", help="Skip Certificate Transparency lookups")
     ap.add_argument("--no-web-checks", action="store_true", help="Skip sensitive-path and VPN path checks")
     ap.add_argument("--auth-checks", action="store_true", help="Opt in: attempt anonymous FTP login (may trigger IDS alerts)")
-    ap.add_argument("--no-m365", action="store_true", help="Skip Microsoft 365 tenant/federation lookup")
+    ap.add_argument("--no-m365", action="store_true", help="Skip Microsoft 365 tenant/federation lookups")
+    ap.add_argument("--no-related", action="store_true", help="Skip related-domain discovery")
+    ap.add_argument("--scan-related", action="store_true",
+                    help="Also scan HIGH-confidence related domains found before the scan (default: report only)")
+    ap.add_argument("--max-related", type=int, default=10, help="Cap on related domains added by --scan-related")
+    ap.add_argument("--org-name", action="append", default=[],
+                    help="Legal org name as it appears on certificates, e.g. 'Sloan Valve Company' (repeatable)")
+    ap.add_argument("--no-tld-variants", action="store_true", help="Skip brand-name checks on other TLDs")
     ap.add_argument("--no-feeds", action="store_true", help="Do not download CISA KEV / FIRST EPSS feeds")
     ap.add_argument("--baseline", help="Previous exposure_report.json to diff against (new / recurring / fixed)")
     ap.add_argument("--engagement-id", default="", help="Change/approval ticket or engagement reference (recorded in report)")
@@ -2360,7 +2723,7 @@ def main(argv=None):
     else:
         if a.domains_file:
             with open(a.domains_file, encoding="utf-8") as f:
-                a.domains += [l.strip() for l in f if l.strip() and not l.startswith("#")]
+                a.domains += [l.split("#", 1)[0].strip() for l in f if l.split("#", 1)[0].strip()]
         a.domains = sorted({d.lower().strip().rstrip(".") for d in a.domains})
         bad = [d for d in a.domains if not re.fullmatch(r"(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}", d)]
         if bad:
@@ -2412,6 +2775,8 @@ def main(argv=None):
         "operator": _operator() if not a.demo else "demo", "baseline": os.path.basename(a.baseline) if a.baseline else "",
         "flags": {k: v for k, v in vars(a).items() if k not in ("domains", "cidr", "port_list", "org")},
         "threat_feeds": "offline built-in flags" if kev_feed is None else "CISA KEV + FIRST EPSS (live)",
+        "related_scanned": obs.get("related_scanned", []), "related_orgs": obs.get("related_orgs", []),
+        "m365_tenant": obs.get("m365_tenant"),
     }
     report = build_report(obs, findings, meta, fixed=fixed)
     stamp = started.strftime("%Y%m%d-%H%M%S")
