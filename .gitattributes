@@ -1,3 +1,6 @@
 # Scripts run on Linux (Pwnbox / Kali): always LF, even when edited on Windows.
 *.sh text eol=lf
 *.py text eol=lf
+
+# Windows PowerShell scripts: CRLF so they behave in 5.1 / ISE.
+*.ps1 text eol=crlf
