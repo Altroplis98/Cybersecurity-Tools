@@ -21,7 +21,7 @@ curl -sSL https://raw.githubusercontent.com/Altroplis98/Cybersecurity-Tools/main
 export PATH="$HOME/.local/bin:$PATH"     # or open a new terminal
 ```
 
-This clones the repo to `~/tools` and makes every tool executable. It links each tool as a command (`autorecon_lite`, `exposure_mapper`, `netmap_local`, `segscout`, `segscout-lite`), adds missing Python modules, and lists any external tools you don't have.
+This clones the repo to `~/tools` and makes every tool executable. It links each tool as a command (`autorecon_lite`, `exposure_mapper`, `hayabusa_timeline`, `netmap_local`, `segscout`, `segscout-lite`), adds missing Python modules, and lists any external tools you don't have.
 Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOOLS_BIN`, `TOOLS_BRANCH`.
 
 ---
@@ -34,6 +34,7 @@ Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOO
 | [**AutoRecon Lite**](autorecon_lite/) | 🔴 Red | Staged recon and enumeration for HTB/CPTS labs. Runs a full-port nmap scan, then per-service modules (SMB, LDAP, Kerberos, WinRM, DNS AXFR, HTTP vhosts, NFS, SNMP…), flags likely Domain Controllers, looks up exploits with searchsploit, and writes an HTML report. | v2 | ✅ Stable |
 | [**NetMap Local**](netmap_local/) | 🔴 Red + 🔵 Blue | Reads a host's interfaces, routing table and ARP cache to find which internal networks it can actually reach. Flags routes to other segments (pivot targets / segmentation gaps) and writes a de-duplicated `ranges.txt` ready for a ping sweep. Read-only, no traffic. | v1 | ✅ Stable |
 | [**segscout**](segscout/) | 🔴 Red + 🔵 Blue | Finds live hosts across internal ranges (all of RFC 1918 by default) with TCP connect probes, no root needed. Segment mode tests which zones are reachable from where you stand against an allow/deny/only-these-ports policy, and merges runs from several VLANs into one source-to-zone matrix. Includes a bash-only version for pivot hosts. | v0.1 | 🧪 New |
+| [**hayabusa_timeline**](hayabusa_timeline/) | 🔵 Blue | Installs the latest Hayabusa (checksum-verified, right build for Linux/macOS/Windows) and turns a `.evtx` file, a folder of logs, or a Windows host's live logs into a Sigma-scored UTC timeline, HTML report, logon summary and event-ID metrics, with a hashed case folder. Runs on Pwnbox. | v1.0 | 🧪 New |
 | [**evtx_timeline**](evtx_timeline/) | 🔵 Blue | PowerShell. Checks for and installs Eric Zimmerman's EvtxECmd and Timeline Explorer, then parses a single `.evtx` file or the live logs on a host (exported with wevtutil and hashed first, never parsed in place). Writes a UTC CSV plus a manifest and hashes for chain of custody, and opens the CSV in Timeline Explorer. | v1.1 | 🧪 New |
 
 *More tools coming. See the [roadmap](#-roadmap).*
@@ -71,6 +72,9 @@ Cybersecurity-Tools/
 ├── evtx_timeline/
 │   ├── Invoke-EvtxTimeline.ps1  # Windows: EvtxECmd + Timeline Explorer event-log triage
 │   ├── REVIEWS.md             # incident responder / QA review record
+│   └── README.md
+├── hayabusa_timeline/
+│   ├── hayabusa_timeline.py   # install latest Hayabusa + Sigma timeline of .evtx / live logs
 │   └── README.md
 ├── segscout/
 │   ├── segscout.py            # live-host discovery + segmentation testing
@@ -111,6 +115,7 @@ The review record for each tool is kept alongside it (e.g. [`exposure_mapper/REV
 - [x] **NetMap Local v1:** reachable-network discovery from interfaces, routes and ARP for pivoting and segmentation testing
 - [x] **segscout v0.1:** live-host discovery across internal ranges and zone-by-zone segmentation testing with a policy matrix
 - [x] **evtx_timeline v1.1:** Windows event-log triage with EvtxECmd + Timeline Explorer, forensically sound live-log export
+- [x] **hayabusa_timeline v1.0:** latest Hayabusa installer + Sigma timeline for files, folders and live Windows logs
 - [ ] **Exposure Mapper v2:** Shodan/Censys enrichment, ASN/RDAP netblock discovery, favicon/JARM pivots, scope-tiered scanning ([details](exposure_mapper/V2_ROADMAP.md))
 - [ ] More red and blue team tools as I go
 
