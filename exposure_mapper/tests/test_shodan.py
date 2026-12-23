@@ -167,3 +167,9 @@ def test_passive_does_not_fetch_homepages(monkeypatch):
 def test_off_by_default(server, monkeypatch, tmp_path):
     rep, folder = run(monkeypatch, tmp_path, {443})
     assert not server[1] and "shodan" not in rep["meta"] and not (folder / "shodan.csv").exists()
+
+
+def test_http3_is_listed_but_not_a_finding(server, monkeypatch, tmp_path):
+    server[0][f"/api/shodan/host/{IP}"] = (200, {"data": [banner(443, "udp", "quic")]})
+    rep, _ = run(monkeypatch, tmp_path, (), ["--shodan"])
+    assert rep["shodan"][0]["port"] == 443 and not [f for f in rep["findings"] if f["source"] != "live"]

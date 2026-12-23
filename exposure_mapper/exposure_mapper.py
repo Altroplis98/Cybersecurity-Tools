@@ -166,6 +166,7 @@ UDP_DB = {
     137: ("NetBIOS-NS", "medium", "Windows name service; internal-only."),
     161: ("SNMP", "high", "Device management; default community strings expose configuration."),
     389: ("CLDAP", "medium", "Directory service; DDoS amplification."),
+    443: ("HTTP/3 (QUIC)", "info", "Normal for modern web servers and CDNs."),
     500: ("IKE / IPsec VPN", "low", "VPN endpoint; keep the edge device on current firmware."),
     623: ("IPMI", "high", "Server out-of-band management; password hashes can be retrieved without logging in."),
     1434: ("MSSQL Browser", "medium", "Reveals SQL Server instances."),
