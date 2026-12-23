@@ -20,12 +20,34 @@ hayabusa_timeline -d ./logs --min-level medium
 
 No Python packages are needed (standard library only, Python 3.8+).
 
+## Interactive dashboard
+
+Every scan writes `dashboard.html`: one self-contained file that works offline in Chrome, Edge or Firefox. Add `--open` to open it when the scan finishes.
+
+```bash
+hayabusa_timeline -d ./logs --open
+hayabusa_timeline dashboard ~/hayabusa_results/<case> --open    # from a scan you already ran
+```
+
+- **Search:** free text or fields, e.g. `host:DC01 eid:(4624,4625) user:admin* -rule:"Proc Exec"`. **Search help** lists the syntax.
+- **Chart:** drag across it to zoom into a period. ▼ marks periods with critical detections.
+- **Tabs:** events, by rule, by computer over time, and by ATT&CK tactic. All of them follow your filters.
+- **Event details:** every field, with one-click include, exclude and copy, plus a jump to ±5 minutes around the event.
+- **My timeline:** give events a verdict and a note to build an attack timeline, then export it as CSV or Markdown.
+
+Good to know:
+- Info-level events are loaded but hidden at first. All times are UTC.
+- Verdicts and notes are saved in that browser only, so the report file and its hash don't change. Use **Save marks** to back them up or share them.
+- The page holds up to 300,000 detections, highest levels first, and says so if any are left out. Change it with `--dashboard-max`.
+- **The file contains your log data.** Handle it like the logs themselves.
+
 ## What it does
 
 | Step | Detail |
 |---|---|
 | **Install** | Finds the latest release through the GitHub API, picks the right build for your OS/CPU (Linux x64/ARM, macOS, Windows), and **verifies the SHA-256** against GitHub's published asset digest. It installs to `~/.local/share/hayabusa` (`%LOCALAPPDATA%\hayabusa` on Windows), links `~/.local/bin/hayabusa`, and removes old versions. |
 | **Scan** | Runs the timeline command with no wizard, UTC timestamps and an HTML report. It detects the Hayabusa version and uses `dfir-timeline` on v4+ or `csv-timeline` / `json-timeline` on v3. |
+| **Dashboard** | Builds `dashboard.html` from the timeline (skip with `--no-dashboard`). |
 | **Extras** | Also runs the logon summary (successful and failed) and event-ID metrics, unless you pass `--quick`. |
 | **Evidence** | Hashes the input `.evtx` files before and after the scan (to prove they weren't changed) and hashes every output. It writes `manifest.json` with the Hayabusa version, binary hash, rules commit, exact command, operator, host and UTC times. |
 | **Summary** | Prints detection counts by level and the top critical/high rule names. Use `--no-spoilers` to hide them. |
@@ -47,7 +69,10 @@ hayabusa_timeline --live --out E:\IR\HOST01  # Windows only, elevated shell
 |---|---|
 | `-o, --out DIR` | Case folder (default `~/hayabusa_results/<input>_<UTC stamp>`) |
 | `-m, --min-level` | `informational` · `low` · `medium` · `high` · `critical` |
-| `-p, --profile` | Hayabusa output profile (`standard`, `verbose`, `all-field-info`, …) |
+| `-p, --profile` | Hayabusa output profile. Default is `verbose`, which adds the ATT&CK fields the dashboard uses (`standard` before v1.1) |
+| `--open` | Open the dashboard when done |
+| `--no-dashboard` | Don't write `dashboard.html` |
+| `--dashboard-max N` | Most detections in the dashboard (default 300000) |
 | `-t jsonl` | JSONL timeline instead of CSV (for `jq` or a SIEM import) |
 | `--quick` | Timeline only; skip logon summary and metrics |
 | `--sort` | Sort the timeline by time (uses more memory) |
@@ -64,7 +89,8 @@ Exit codes: `0` OK, `1` error, `2` Hayabusa reported an error but a timeline was
 ```
 ~/hayabusa_results/Microsoft-Windows-Sysmon-Operational_20261220_194322Z/
 ├── timeline.csv                   # every detection, UTC, with rule, level and details
-├── report.html                    # Hayabusa's results summary (open in a browser)
+├── dashboard.html                 # interactive dashboard (start here)
+├── report.html                    # Hayabusa's own static summary
 ├── logon-summary-successful.csv   # who logged on, from where, which logon type
 ├── logon-summary-failed.csv
 ├── eid-metrics.csv                # which event IDs are in the logs
@@ -88,7 +114,7 @@ For a forensically preserved copy of the logs plus an EvtxECmd timeline, see [ev
 Hayabusa's Sigma rules will often name the attack outright, which skips the part you're trying to learn. A workflow that keeps the learning:
 
 1. Work the logs by hand first (`evtx_dump.py` + grep, or the event-ID notes in your Blue Team vault).
-2. Then run `hayabusa_timeline -f <file> --no-spoilers` and open `timeline.csv` to check what you found against what the rules caught.
+2. Then run `hayabusa_timeline -f <file> --no-spoilers` and open `dashboard.html` (or `timeline.csv`) to check what you found against what the rules caught.
 3. Read `report.html` last.
 
 ## Notes
@@ -98,6 +124,8 @@ Hayabusa's Sigma rules will often name the attack outright, which skips the part
 - **Install location:** override with `--install-dir` or `HAYABUSA_HOME`.
 
 ## Tested
+
+v1.1.0: the dashboard was checked in Chrome on Linux with 32,474 detections from 599 public sample logs (search counts matched the CSV), a 300,000-detection file, CSV and JSONL input, and hostile log content. Offline tests: `python -m pytest hayabusa_timeline/tests`.
 
 v1.0.0 was run end-to-end on Linux, installing Hayabusa 4.5.2 and 3.9.0, against public attack samples (`hayabusa-sample-evtx`: LSASS dumps, Impacket, CrackMapExec, log clearing):
 - file and folder modes
