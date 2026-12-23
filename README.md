@@ -21,7 +21,7 @@ curl -sSL https://raw.githubusercontent.com/Altroplis98/Cybersecurity-Tools/main
 export PATH="$HOME/.local/bin:$PATH"     # or open a new terminal
 ```
 
-This clones the repo to `~/tools` and makes every tool executable. It links each tool as a command (`autorecon_lite`, `exposure_mapper`, `hayabusa_timeline`, `netmap_local`, `segscout`, `segscout-lite`), adds missing Python modules, and lists any external tools you don't have.
+This clones the repo to `~/tools` and makes every tool executable. It links each tool as a command (`autorecon_lite`, `exposure_mapper`, `hayabusa_timeline`, `netmap_local`, `pcap_triage`, `segscout`, `segscout-lite`), adds missing Python modules, and lists any external tools you don't have.
 Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOOLS_BIN`, `TOOLS_BRANCH`.
 
 ---
@@ -35,6 +35,7 @@ Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOO
 | [**NetMap Local**](netmap_local/) | 🔴 Red + 🔵 Blue | Reads a host's interfaces, routing table and ARP cache to find which internal networks it can actually reach. Flags routes to other segments (pivot targets / segmentation gaps) and writes a de-duplicated `ranges.txt` ready for a ping sweep. Read-only, no traffic. | v1 | ✅ Stable |
 | [**segscout**](segscout/) | 🔴 Red + 🔵 Blue | Finds live hosts across internal ranges (all of RFC 1918 by default) with TCP connect probes, no root needed. Segment mode tests which zones are reachable from where you stand against an allow/deny/only-these-ports policy, and merges runs from several VLANs into one source-to-zone matrix. Includes a bash-only version for pivot hosts. | v0.1 | 🧪 New |
 | [**hayabusa_timeline**](hayabusa_timeline/) | 🔵 Blue | Installs the latest Hayabusa (checksum-verified, right build for Linux/macOS/Windows) and turns a `.evtx` file, a folder of logs, or a Windows host's live logs into a Sigma-scored UTC timeline, HTML report, logon summary and event-ID metrics, with a hashed case folder and an interactive offline dashboard for searching, filtering and building an attack timeline. Runs on Pwnbox. | v1.1 | 🧪 New |
+| [**pcap_triage**](pcap_triage/) | 🔵 Blue | Turns a `.pcap` or `.pcapng` into an interactive offline dashboard: scored connections with reasons, downloads with hashes, DNS, logins, readable stream contents, and an attack timeline. Links connections to programs and PIDs when the capture has Wireshark 5 process records. No dependencies, runs on Pwnbox. | v1.0 | 🧪 New |
 | [**evtx_timeline**](evtx_timeline/) | 🔵 Blue | PowerShell. Checks for and installs Eric Zimmerman's EvtxECmd and Timeline Explorer, then parses a single `.evtx` file or the live logs on a host (exported with wevtutil and hashed first, never parsed in place). Writes a UTC CSV plus a manifest and hashes for chain of custody, and opens the CSV in Timeline Explorer. | v1.1 | 🧪 New |
 | [**bec_triage**](bec_triage/) | 🔵 Blue | PowerShell + Claude skill. Workflow for a suspected compromised M365 account: collects sign-ins (incl. token use and session IDs), MFA/consent/audit changes, inbox rules, forwarding, UAL and message trace into a hashed case folder and flags BEC/AiTM indicators. Optional containment in a safe order with per-action confirmation and an action log. The `bec-triage` skill turns the case folder into a verdict, timeline, scope and next steps. | v1.1 | 🧪 New |
 | [**entra_hygiene**](entra_hygiene/) | 🔵 Blue | PowerShell, read-only. Monthly Entra ID audit (stale accounts, MFA gaps, standing privileged roles, CA gaps and exclusions, break-glass, app secrets, risky consents and app permissions) and a Leaver mode that verifies a departed user is fully cut off. | v1.1 | 🧪 New |
@@ -87,6 +88,10 @@ Cybersecurity-Tools/
 ├── hayabusa_timeline/
 │   ├── hayabusa_timeline.py   # install latest Hayabusa + Sigma timeline of .evtx / live logs
 │   └── README.md
+├── pcap_triage/
+│   ├── pcap_triage.py         # packet capture -> interactive offline dashboard
+│   ├── tests/                 # offline tests and a fictional demo capture generator
+│   └── README.md
 ├── segscout/
 │   ├── segscout.py            # live-host discovery + segmentation testing
 │   ├── segscout-lite.sh       # bash-only discovery for pivot hosts
@@ -129,6 +134,7 @@ The review record for each tool is kept alongside it (e.g. [`exposure_mapper/REV
 - [x] **bec_triage v1.1 + entra_hygiene v1.1:** M365 compromised-account workflow and Entra hygiene / leaver verification
 - [x] **evtx_timeline v1.1:** Windows event-log triage with EvtxECmd + Timeline Explorer, forensically sound live-log export
 - [x] **hayabusa_timeline v1.0:** latest Hayabusa installer + Sigma timeline for files, folders and live Windows logs
+- [x] **pcap_triage v1.0:** packet captures to an interactive dashboard, including Wireshark 5 process records
 - [ ] **Exposure Mapper v2:** Shodan/Censys enrichment, ASN/RDAP netblock discovery, favicon/JARM pivots, scope-tiered scanning ([details](exposure_mapper/V2_ROADMAP.md))
 - [ ] More red and blue team tools as I go
 

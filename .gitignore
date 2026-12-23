@@ -3,6 +3,12 @@ reports/
 **/reports/
 *_report/
 scan_*/
+pcap_results/
+
+# Captures: may contain credentials, client data, or malware. Never commit.
+*.pcap
+*.pcapng
+*.cap
 !exposure_mapper/sample_report/
 
 # Release archives (source is committed unzipped)
