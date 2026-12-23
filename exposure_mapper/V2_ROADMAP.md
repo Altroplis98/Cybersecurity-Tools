@@ -3,6 +3,8 @@ Red-team recommendations, built on v1.1.1.
 
 **Core gap in v1:** IP space with no DNS name pointing at it. For a mid-size manufacturer this is usually small ISP-assigned blocks (e.g. a /29 from Comcast or AT&T) plus cloud IPs, not its own ASN.
 
+**Done in v1.3.0:** current Shodan host lookups per in-scope IP (part of pivot 5: non-standard ports, UDP, CVEs). History and pivots 1-4 and 6 are still open.
+
 ## 1. Shodan / Censys (owner's items, sharpened)
 | # | Pivot | Shodan | Censys | Feeds |
 |---|---|---|---|---|

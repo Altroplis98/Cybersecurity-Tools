@@ -1,4 +1,4 @@
-# External Exposure Mapper (v1.2.0)
+# External Exposure Mapper (v1.3.0)
 
 Maps an organization's internet-facing attack surface and produces a self-contained HTML dashboard for exposure management, plus CSV/JSON exports.
 
@@ -25,6 +25,28 @@ python exposure_mapper.py -d example.com --passive --authorized
 Output folder: `dashboard.html`, `findings.csv` (ticket-ready: stable ID, priority, SLA, owner, status, CSF/CIS), `services.csv`, `hosts.csv`, `exposure_report.json` (use as the next run's `--baseline`).
 
 Key flags: `--only-owned-ips` (port-scan only your CIDRs), `--exclude`, `--ports default|web|list`, `--auth-checks` (opt-in anonymous FTP test), `--no-feeds` (skip CISA KEV / EPSS download), `--ipv6`, `--wordlist`.
+
+## Shodan enrichment (optional)
+`--shodan` looks up your in-scope IPs in Shodan, which can reveal UDP services and non-standard ports the built-in list misses. It uses existing Shodan records only: no Shodan scans and no query credits.
+
+Set the key as an environment variable for the current session. There is deliberately no key flag, so the key stays out of saved settings and reports.
+```
+# Linux / macOS (prompts, nothing saved in shell history)
+read -rs SHODAN_API_KEY && export SHODAN_API_KEY
+# PowerShell 7+
+$env:SHODAN_API_KEY = Read-Host -MaskInput "Shodan key"
+
+python exposure_mapper.py -d example.com --shodan --authorized
+```
+- **No key, or a rejected key:** falls back to Shodan's keyless InternetDB (weekly data, no dates; check Shodan's terms for commercial use).
+- **Extra TCP ports** are added to the live scan for IPs already being scanned. An explicit `--ports` list is never widened, and shared CDN/SaaS IPs are skipped.
+- **Unconfirmed items** are marked "needs validation" and capped at P2, even for a KEV match. Records older than 90 days are capped at low severity.
+- **Baselines:** if Shodan was off or unavailable, its earlier findings show as "not checked", not "fixed".
+- **Limit:** `--shodan-max-ips` (default 256), at about one lookup per second.
+- **Privacy:** the IPs you look up are sent to Shodan. Data source: [Shodan](https://www.shodan.io).
+
+Output: a **Shodan observations** section in the dashboard and `shodan.csv`.
+Tests: `python -m pytest exposure_mapper/tests` (offline, no key needed).
 
 ## Finding domains you forgot (related-domain discovery)
 Every run also looks for **other domains the same organization owns**. It looks them up but **does not scan them** unless you say so.
@@ -61,7 +83,7 @@ Vendors and platforms (CDNs, Microsoft, Okta, Mimecast, HubSpot, Marketo, hostin
 
 ## Prioritization
 `priority = severity + CISA KEV + confirmed exploitability + asset class (OT, edge, remote admin, identity, data) − unvalidated + EPSS`.
-P1 ≤7 days (any KEV is P1), P2 ≤30, P3 ≤90, P4 ≤180. Banner-based CVE matches are flagged **Needs validation**: distros backport fixes.
+P1 ≤7 days (any KEV match from the live scan is P1; Shodan-only findings are capped at P2), P2 ≤30, P3 ≤90, P4 ≤180. Banner-based CVE matches are flagged **Needs validation**: distros backport fixes.
 
 ## Agents
 `agents/` holds the three reviewer definitions (Claude Code subagent format: drop into `.claude/agents/`):
@@ -69,10 +91,8 @@ P1 ≤7 days (any KEV is P1), P2 ≤30, P3 ≤90, P4 ≤180. Banner-based CVE ma
 - `security-manager.md`: exposure-management / leadership usefulness review
 - `qa-engineer.md`: final-gate testing and secure-output review
 
-## v2 roadmap (needs Shodan / Censys API keys)
+## v2 roadmap (needs Shodan search credits / Censys API keys)
 - ASN / org-name netblock discovery to find IP space not listed in `--cidr`
-- Historical + non-standard-port services per IP, diffed against the live scan
 - Favicon-hash / JARM / cert-serial / title pivots to find shadow edge appliances and staging copies
 - Vendor firmware versions / CPEs for FortiOS, PAN-OS, Ivanti, Citrix → KEV mapping
-- UDP exposure without scanning (IKE 500/4500, SNMP 161, BACnet 47808, ENIP 2222)
 - Censys cert search for org certificates on IPs that DNS doesn't map

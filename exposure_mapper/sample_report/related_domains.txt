@@ -1,0 +1,4 @@
+# Candidate domains owned by the same organization (high + medium confidence).
+# VERIFY OWNERSHIP before scanning, then use: --domains-file related_domains.txt
+acme-industrial.test    # high: m365-tenant, shared-cert
+acmeparts.test    # high: cname-target, served-cert-san

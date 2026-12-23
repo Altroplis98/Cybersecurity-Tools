@@ -18,8 +18,9 @@ v1 uses free sources and light, non-destructive active checks:
   * Safe unauthenticated-access checks (Redis PING, Elasticsearch /, Docker /version,
     anonymous FTP, exposed .git / .env / server-status ...)
 
-v2 (planned): Shodan / Censys enrichment for historical services, ASN/netblock
-discovery and non-standard ports.
+v1.3 adds opt-in Shodan enrichment (--shodan): UDP and non-standard ports seen by a third party,
+confirmed by the live scan where possible. The API key is read ONLY from SHODAN_API_KEY.
+v2 (planned): Shodan / Censys search pivots and ASN / netblock discovery.
 
 ONLY RUN AGAINST ASSETS YOU OWN OR HAVE WRITTEN AUTHORIZATION TO TEST.
 
@@ -45,6 +46,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import warnings
@@ -68,7 +70,7 @@ try:
 except BaseException:  # pragma: no cover  (broken installs can raise pyo3 PanicException)
     HAVE_CRYPTO = False
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 UA = f"ExposureMapper/{VERSION} (+authorized external exposure assessment)"
 SEV_ORDER = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 SEV_WEIGHT = {"critical": 25, "high": 10, "medium": 4, "low": 1, "info": 0}
@@ -156,6 +158,35 @@ OT_PORTS = {102, 502, 1911, 1962, 2404, 2455, 4840, 4911, 9600, 20000, 20547, 44
 REMOTE_ADMIN_PORTS = {22, 23, 3389, 5900, 5938, 5985, 5986, 8040}
 DATA_PORTS = {1433, 1521, 3306, 5432, 6379, 9200, 11211, 27017, 2049, 873}
 DEFAULT_PORTS = sorted(PORT_DB)
+# UDP services are never probed by this tool; they are reported only when Shodan has seen them.
+UDP_DB = {
+    53: ("DNS", "info", "Expected on authoritative DNS servers only."),
+    69: ("TFTP", "high", "Unauthenticated file transfer, often holding device configurations."),
+    123: ("NTP", "info", "Time service; check that it cannot be used for amplification."),
+    137: ("NetBIOS-NS", "medium", "Windows name service; internal-only."),
+    161: ("SNMP", "high", "Device management; default community strings expose configuration."),
+    389: ("CLDAP", "medium", "Directory service; DDoS amplification."),
+    443: ("HTTP/3 (QUIC)", "info", "Normal for modern web servers and CDNs."),
+    500: ("IKE / IPsec VPN", "low", "VPN endpoint; keep the edge device on current firmware."),
+    623: ("IPMI", "high", "Server out-of-band management; password hashes can be retrieved without logging in."),
+    1434: ("MSSQL Browser", "medium", "Reveals SQL Server instances."),
+    1900: ("SSDP / UPnP", "medium", "Device discovery; DDoS amplification."),
+    2222: ("EtherNet/IP implicit I/O", "high", "OT/ICS protocol exposed to the internet."),
+    3389: ("RDP (UDP)", "high", "Remote Desktop transport; place behind VPN or RD Gateway with MFA."),
+    4500: ("IKE NAT-T / IPsec VPN", "low", "VPN endpoint; keep the edge device on current firmware."),
+    5060: ("SIP", "low", "Voice signalling; toll-fraud and brute-force target."),
+    11211: ("Memcached", "high", "Data exposure and DDoS amplification."),
+    44818: ("EtherNet/IP", "high", "OT/ICS protocol exposed to the internet."),
+    47808: ("BACnet", "high", "Building-automation protocol with no authentication."),
+}
+OT_UDP_PORTS = {2222, 44818, 47808}
+# Shodan module prefix -> usual TCP port, to recognise risky services on non-standard ports
+SHODAN_MODULES = {"ssh": 22, "telnet": 23, "ftp": 21, "rdp": 3389, "vnc": 5900, "smb": 445, "mysql": 3306, "ms-sql": 1433,
+                  "postgresql": 5432, "mongodb": 27017, "redis": 6379, "elastic": 9200, "memcache": 11211, "docker": 2375,
+                  "ldap": 389, "winrm": 5985, "modbus": 502, "s7": 102, "ethernetip": 44818, "dnp3": 20000, "fox": 1911,
+                  "opc-ua": 4840, "iec-104": 2404, "codesys": 2455, "omron": 9600, "pcworx": 1962, "proconos": 20547}
+SHODAN_STALE_DAYS = 90     # older observations never carry more than low severity
+SHODAN_NOISY_PORTS = 50    # more ports than this on one IP is a tarpit / honeypot, not real services
 WEB_PORTS = [80, 443, 3000, 4443, 4848, 5000, 7001, 8000, 8040, 8080, 8088, 8089, 8443, 8888, 9000, 9090, 9443, 10000, 10443]
 TLS_ONLY_PORTS = {465, 636, 993, 995, 2376, 5986, 6443, 10250}
 BANNER_PORTS = {21, 22, 23, 25, 110, 143, 587, 3306, 5900, 5432}
@@ -424,8 +455,22 @@ def log(msg, level="*"):
     if QUIET:
         return
     with _print_lock:
-        sys.stderr.write(f"[{level}] {msg}\n")
+        sys.stderr.write(f"[{level}] {scrub(msg)}\n")
         sys.stderr.flush()
+
+
+def scrub(v):
+    """Remove the Shodan API key from anything about to be logged or written to a report."""
+    key = os.environ.get("SHODAN_API_KEY", "").strip()
+    if len(key) < 8:
+        return v
+    if isinstance(v, str):
+        return v.replace(key, "[REDACTED]")
+    if isinstance(v, dict):
+        return {scrub(k): scrub(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set)):
+        return [scrub(x) for x in v]
+    return v
 
 
 def utcnow():
@@ -961,6 +1006,118 @@ class RelatedDomains:
 
 
 # --------------------------------------------------------------------------- #
+# Shodan (opt-in, read-only: looks up existing records, never asks Shodan to scan)
+# --------------------------------------------------------------------------- #
+
+SHODAN_API = "https://api.shodan.io"
+SHODAN_INTERNETDB = "https://internetdb.shodan.io"
+
+
+class ShodanError(Exception):
+    def __init__(self, msg, code=None):
+        super().__init__(msg)
+        self.code = code
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):  # the key travels in the query string; never forward it elsewhere
+        return None
+
+
+class Shodan:
+    """Host lookups through the Shodan API, or the keyless InternetDB when no usable key is set.
+    The key comes only from the environment, so it cannot reach shell history, saved flags or reports."""
+
+    INTERVAL = 1.05  # API plans allow 1 request/second
+
+    def __init__(self, timeout=20):
+        self._key = os.environ.get("SHODAN_API_KEY", "").strip()
+        self.source, self.plan, self.warning = "internetdb", "", ""
+        self.timeout, self._last = timeout, 0.0
+        self._open = urllib.request.build_opener(_NoRedirect()).open
+
+    def start(self):
+        if not self._key:
+            self.warning = "SHODAN_API_KEY is not set; using keyless InternetDB (weekly data, no dates or UDP detail)."
+            return self
+        try:
+            info = self._get(f"{SHODAN_API}/api-info?" + urllib.parse.urlencode({"key": self._key}))
+            self.source, self.plan = "api", str((info or {}).get("plan", "unknown"))
+        except ShodanError as e:
+            why = "Shodan rejected the API key" if e.code in (401, 403) else f"Shodan API check failed ({e})"
+            self.warning = f"{why}; using keyless InternetDB instead."
+        return self
+
+    def _get(self, url):
+        """Parsed JSON, or None for 404 (no record). Error text never includes the URL, which holds the key."""
+        err = None
+        for attempt in range(3):
+            if url.startswith(SHODAN_API):
+                time.sleep(max(0.0, self._last + self.INTERVAL - time.monotonic()))
+                self._last = time.monotonic()
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": UA})
+                with self._open(req, timeout=self.timeout) as r:
+                    return json.loads(r.read().decode("utf-8", "replace"))
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    return None
+                err = ShodanError(f"HTTP {e.code}", e.code)
+                if e.code != 429 and e.code < 500:
+                    raise err from None
+            except (OSError, ValueError) as e:
+                err = ShodanError(e.__class__.__name__)
+            if attempt < 2:
+                time.sleep(self.INTERVAL * (attempt + 1))
+        raise err from None
+
+    def host(self, ip):
+        """Normalised record for one IP, or None if Shodan has nothing."""
+        if self.source == "api":
+            try:
+                d = self._get(f"{SHODAN_API}/shodan/host/{ip}?" + urllib.parse.urlencode({"key": self._key}))
+                return self._from_api(d) if d else None
+            except ShodanError as e:
+                if e.code not in (401, 403):
+                    raise
+                self.source = "internetdb"
+                self.warning = "Shodan refused host lookups for this key; remaining IPs use keyless InternetDB."
+        d = self._get(f"{SHODAN_INTERNETDB}/{ip}")
+        return self._from_internetdb(d) if d else None
+
+    @staticmethod
+    def _from_api(d):
+        svcs = {}
+        for b in d.get("data") or []:
+            try:
+                port, tr = int(b["port"]), "udp" if b.get("transport") == "udp" else "tcp"
+            except (KeyError, TypeError, ValueError):
+                continue
+            vulns = b.get("vulns") or {}
+            s = {"port": port, "transport": tr, "module": str((b.get("_shodan") or {}).get("module") or ""),
+                 "product": f"{b.get('product') or ''} {b.get('version') or ''}".strip()[:120],
+                 "last_seen": str(b.get("timestamp") or "")[:10], "vulns": sorted(_cves(vulns)),
+                 "verified": sorted(c for c in _cves(vulns) if isinstance(vulns, dict) and (vulns.get(c) or {}).get("verified"))}
+            old = svcs.get((port, tr))
+            if not old or s["last_seen"] > old["last_seen"]:
+                svcs[(port, tr)] = s
+        return {"source": "shodan", "services": [svcs[k] for k in sorted(svcs)], "host_vulns": [],
+                "tags": [str(t) for t in d.get("tags") or []], "org": str(d.get("org") or "")}
+
+    @staticmethod
+    def _from_internetdb(d):
+        # InternetDB does not state the transport: assume UDP only for ports we know as UDP and not as TCP
+        svcs = [{"port": p, "transport": "udp" if p in UDP_DB and p not in PORT_DB else "tcp", "module": "", "product": "",
+                 "last_seen": "", "vulns": [], "verified": []} for p in sorted({int(p) for p in d.get("ports") or []})]
+        return {"source": "shodan-internetdb", "services": svcs, "host_vulns": sorted(_cves(d.get("vulns") or [])),
+                "tags": [str(t) for t in d.get("tags") or []], "org": ""}
+
+
+def _cves(items):
+    return {c for c in items if isinstance(c, str) and re.fullmatch(r"CVE-\d{4}-\d{4,7}", c)}
+
+
+# --------------------------------------------------------------------------- #
 # Network probes
 # --------------------------------------------------------------------------- #
 
@@ -1292,6 +1449,9 @@ class Collector:
             if net.num_addresses > a.max_ips:
                 raise SystemExit(f"CIDR {net} has {net.num_addresses} addresses (> --max-ips {a.max_ips}).")
         self.ip_hosts, self.web_only = self._targets()
+        self.obs["passive"], self.obs["tried"] = a.passive, {}
+        self.shodan = Shodan().start() if a.shodan else None
+        self._shodan_lookup(set(self.ip_hosts))
         if a.passive:
             log("Passive mode: skipping port scans and HTTP/TLS probes")
             self.takeover_checks()
@@ -1325,6 +1485,7 @@ class Collector:
                     svc["hostnames"] = sorted(set(svc["hostnames"]) | set(added))
                     self._probe_vhosts(svc, svc["ip"], svc["port"], added[: a.max_vhosts], bool(svc["tls"]))
             if fresh_ips:
+                self._shodan_lookup(fresh_ips)
                 self._scan_round(fresh_ips)
         self.takeover_checks()
         self._related_finish()
@@ -1371,7 +1532,8 @@ class Collector:
                     break  # one tenant answer covers the whole tenant
         if a.org_name:
             rel.from_org_names(set(a.org_name))
-        rel.from_homepages(a.domains)
+        if not a.passive:  # fetching a homepage is traffic to the target
+            rel.from_homepages(a.domains)
         if not a.no_tld_variants:
             rel.tld_variants(self.obs["domains"])
         if a.scan_related:
@@ -1442,6 +1604,57 @@ class Collector:
         ip_hosts = {ip: hs for ip, hs in ip_hosts.items() if ip not in a.exclude}
         return ip_hosts, web_only
 
+    def _shodan_lookup(self, ips):
+        """Enrich in-scope IPs. Shared CDN/SaaS IPs are skipped: their records describe other tenants."""
+        if not self.shodan:
+            return
+        a, sh = self.a, self.shodan
+        out = self.obs.setdefault("shodan", {"plan": sh.plan, "ips": {}, "checked": [], "not_checked": []})
+        ips = [ip for ip in ips if ip not in self.web_only and ipaddress.ip_address(ip).is_global
+               and ip not in out["checked"] and ip not in out["not_checked"]]
+        ips.sort(key=lambda ip: (not self.ip_hosts.get(ip), ipaddress.ip_address(ip).version, ipaddress.ip_address(ip)))
+        room = max(0, a.shodan_max_ips - len(out["checked"]))
+        todo, over = ips[:room], ips[room:]
+        out["not_checked"] += over
+        if over:
+            self.obs["errors"].append(f"Shodan: {len(over)} IP(s) not looked up (--shodan-max-ips {a.shodan_max_ips}).")
+        if todo:
+            log(f"Shodan: looking up {len(todo)} IPs ({'API, about 1 per second' if sh.source == 'api' else 'InternetDB'})")
+        fails = 0
+        for i, ip in enumerate(todo):
+            try:
+                rec = sh.host(ip)
+            except ShodanError as e:
+                out["not_checked"].append(ip)
+                fails += 1
+                if fails >= 3:
+                    out["not_checked"] += todo[i + 1:]
+                    self.obs["errors"].append(f"Shodan lookups stopped after repeated errors ({e}); "
+                                              f"{len(out['not_checked'])} IP(s) not looked up.")
+                    break
+                continue
+            fails = 0
+            out["checked"].append(ip)
+            if rec:
+                rec["noisy"] = len(rec["services"]) > SHODAN_NOISY_PORTS or "honeypot" in rec["tags"]
+                if "cdn" in rec["tags"] and not any(ipaddress.ip_address(ip) in n for n in self.owned):
+                    self.web_only.add(ip)
+                    continue
+                out["ips"][ip] = rec
+        if sh.warning:
+            self.obs["errors"].append(sh.warning)
+            log(sh.warning, "!")
+            sh.warning = ""
+        if todo:
+            log(f"Shodan: records for {len(out['ips'])} of {len(out['checked'])} IPs")
+
+    def _shodan_ports(self, ip):
+        """Extra TCP ports to confirm live. An explicit --ports list is a scope decision, so it is not widened."""
+        rec = ((self.obs.get("shodan") or {}).get("ips") or {}).get(ip)
+        if not rec or rec["noisy"] or self.a.ports != "default":
+            return []
+        return [s["port"] for s in rec["services"] if s["transport"] == "tcp" and s["port"] not in self.a.port_list]
+
     def _scan_round(self, ips):
         a = self.a
         ips = sorted(ips - self.scanned, key=lambda x: (ipaddress.ip_address(x).version, ipaddress.ip_address(x)))
@@ -1456,7 +1669,8 @@ class Collector:
                         self.web_only.add(ip)
         jobs = []
         for ip in ips:
-            plist = [p for p in (80, 443)] if ip in self.web_only else a.port_list
+            plist = [p for p in (80, 443)] if ip in self.web_only else list(a.port_list) + self._shodan_ports(ip)
+            self.obs["tried"][ip] = set(plist)
             jobs += [(ip, p) for p in plist]
         log(f"TCP connect scan: {len(ips)} IPs, {len(jobs)} ip:port pairs "
             f"({len(set(ips) & self.web_only)} shared/CDN IPs limited to 80/443)")
@@ -1471,7 +1685,7 @@ class Collector:
         for ip, p in open_ports:
             per_ip.setdefault(ip, []).append(p)
         for ip, ps in per_ip.items():
-            tried = 2 if ip in self.web_only else len(a.port_list)
+            tried = len(self.obs["tried"][ip])
             if tried >= 15 and len(ps) / tried > 0.8:
                 self.obs["ip_meta"].setdefault(ip, {})["tarpit"] = f"{len(ps)}/{tried} ports open"
                 log(f"{ip}: {len(ps)}/{tried} ports open - likely tarpit/accept-all firewall; port findings downgraded", "!")
@@ -1479,6 +1693,8 @@ class Collector:
         log(f"{len(open_ports)} open services; fingerprinting")
         with cf.ThreadPoolExecutor(max_workers=max(4, a.threads // 4)) as ex:
             for svc in ex.map(lambda t: self._safe_probe(*t), open_ports):
+                if svc["ip"] not in self.web_only and svc["port"] not in a.port_list:
+                    svc["via"] = "shodan"
                 self.obs["services"].append(svc)
 
     def _safe_probe(self, ip, port):
@@ -1727,7 +1943,7 @@ class Findings:
         self.items, self._keys = [], set()
 
     def add(self, sev, category, asset, title, detail, fix, evidence="", refs=None, confidence="high", group=None,
-            validated=True, svc_key=None, asset_class="Web", cves=None, kev=False, epss=None):
+            validated=True, svc_key=None, asset_class="Web", cves=None, kev=False, epss=None, source="live"):
         key = (asset, title)
         if key in self._keys:
             return
@@ -1737,7 +1953,7 @@ class Findings:
                            "recommendation": fix, "evidence": evidence, "refs": refs or [], "confidence": confidence,
                            "group": group or title, "validated": validated, "svc_key": svc_key or asset,
                            "asset_class": asset_class, "cves": cves or [], "kev": kev, "epss": epss,
-                           "csf": csf, "cis": cis})
+                           "csf": csf, "cis": cis, "source": source})
 
 
 def service_class(s):
@@ -1773,9 +1989,88 @@ def priority_of(f):
         p -= 10
     if f.get("epss") is not None:
         p += 10 if f["epss"] >= 0.5 else 5 if f["epss"] >= 0.1 else 0
+    if f.get("source", "live") != "live":  # third-party observation: at most P2 until confirmed
+        p = max(0, min(59, p))
+        return p, "P2" if p >= 40 or f["kev"] else "P3" if p >= 15 else "P4"
     p = max(0, min(100, p))
     tier = "P1" if p >= 60 or f["kev"] else "P2" if p >= 40 else "P3" if p >= 15 else "P4"
     return p, tier
+
+
+def shodan_status(obs, ip, s):
+    """How a Shodan observation compares with this run's live scan."""
+    if s["transport"] == "udp":
+        return "UDP: not checked live"
+    if any(x["ip"] == ip and x["port"] == s["port"] for x in obs["services"]):
+        return "confirmed open"
+    return "not reachable from scanner" if s["port"] in obs.get("tried", {}).get(ip, ()) else "not scanned"
+
+
+def shodan_findings(F, obs, now, kev_feed, epss):
+    """Findings for what the live scan could not see. Never marked validated."""
+    tarpits = {s["ip"] for s in obs["services"] if s.get("tarpit")}
+    for ip, rec in sorted((obs.get("shodan") or {}).get("ips", {}).items()):
+        if rec["noisy"] or ip in tarpits:
+            continue
+        names = sorted(h["name"] for h in obs["hosts"].values() if ip in h["a"] + h["aaaa"])
+        suffix = f" ({', '.join(names[:4])})" if names else ""
+        base = {"validated": False, "confidence": "third-party (Shodan)", "source": rec["source"]}
+        cve_sets, reachable = [], False
+        for s in rec["services"]:
+            state = shodan_status(obs, ip, s)
+            if state == "not reachable from scanner":
+                continue
+            reachable = True
+            udp = s["transport"] == "udp"
+            key = f"{ip}:{s['port']}" + ("/udp" if udp else "")
+            seen = f"last seen {s['last_seen']}" if s["last_seen"] else "date not provided"
+            stale = False
+            if s["last_seen"]:
+                try:
+                    stale = (now.date() - dt.date.fromisoformat(s["last_seen"])).days > SHODAN_STALE_DAYS
+                except ValueError:
+                    pass
+            alias = next((p for m, p in SHODAN_MODULES.items() if s["module"].startswith(m)), None)
+            odd = not udp and alias and s["port"] not in PORT_DB
+            db_port = alias if odd else s["port"]
+            name, sev, why = (UDP_DB if udp else PORT_DB).get(db_port, (s["module"] or "unknown service", "low", "Non-standard service."))
+            ot = db_port in (OT_UDP_PORTS if udp else OT_PORTS)
+            ac = "OT/ICS" if ot else "Remote admin" if db_port in REMOTE_ADMIN_PORTS or db_port == 623 else \
+                "Edge / remote access" if udp and db_port in (500, 4500) else "Data store" if db_port in DATA_PORTS else "Web"
+            if (state != "confirmed open" or odd) and sev != "info" and not (sev == "low" and not udp):
+                sev = "low" if stale else "high" if sev == "critical" else sev
+                title = f"{name} on non-standard port {s['port']}/tcp (seen by Shodan)" if odd else \
+                    f"{name} ({s['port']}/{s['transport']}) seen by Shodan"
+                F.add(sev, "OT / ICS Exposure" if ot else "Exposed Service", key + suffix, title,
+                      why + f" Observed by Shodan, needs validation. Live scan: {state}.",
+                      f"Confirm whether {name} is reachable from the internet; if so, firewall it or require VPN / allow-listed IPs.",
+                      evidence=f"Shodan: {s['port']}/{s['transport']} {s['product'] or s['module']} {seen}".strip(),
+                      group=f"Shodan: {name}", svc_key=key, asset_class=ac, **base)
+            if s["vulns"] and not stale:
+                cve_sets.append((key, key + suffix, ac, s["vulns"], s["verified"], seen))
+        if rec["host_vulns"] and reachable:
+            cve_sets.append((ip, ip + suffix, "Web", rec["host_vulns"], [], "date not provided"))
+        for key, label, ac, cves, verified, seen in cve_sets:
+            known = {c for f in F.items if f["source"] == "live" and (f["svc_key"] == key or f["svc_key"].startswith(key + ":")) for c in f["cves"]}
+            cves = [c for c in cves if c not in known]
+            kevs = [c for c in cves if kev_feed and c in kev_feed]
+            for c in kevs:
+                F.add("high", "Vulnerable Version", label, f"{c} reported by Shodan [CISA KEV]",
+                      f"CISA lists this as actively exploited: {kev_feed[c].get('vulnerabilityName', c)}. "
+                      + ("Shodan marks it as verified. " if c in verified else "Shodan infers this from the software version. ")
+                      + "Observed by Shodan, needs validation.",
+                      "Check the installed version now; patch or remove internet exposure if affected.",
+                      evidence=f"Shodan: {c}, {seen}", refs=[REFS["nvd"] + c, REFS["kev"]], group=f"Shodan: {c}",
+                      svc_key=key, asset_class=ac, cves=[c], kev=True, epss=epss.get(c), **base)
+            rest = sorted((c for c in cves if c not in kevs), key=lambda c: (c not in verified, -(epss.get(c) or 0), c))
+            if rest:
+                F.add("medium", "Vulnerable Version", label, f"{len(rest)} other CVE(s) reported by Shodan",
+                      "Mostly inferred from software versions, so backported fixes cause false positives. "
+                      "Observed by Shodan, needs validation.",
+                      "Confirm the installed version, then patch to a supported release.",
+                      evidence=f"Shodan ({seen}): " + ", ".join(rest[:8]) + (" ..." if len(rest) > 8 else ""),
+                      group="Shodan: other reported CVEs", svc_key=key, asset_class=ac, cves=rest[:50],
+                      epss=max((epss[c] for c in rest if c in epss), default=None), **base)
 
 
 def analyze(obs, now=None, kev_feed=None, epss=None):
@@ -2035,7 +2330,10 @@ def analyze(obs, now=None, kev_feed=None, epss=None):
               "Verify manually which services are really exposed (or review firewall NAT rules).", evidence=why,
               group="Tarpit / accept-all host", validated=False)
 
+    shodan_findings(F, obs, now, kev_feed, epss)
+    via_shodan = {f"{s['ip']}:{s['port']}" for s in obs["services"] if s.get("via") == "shodan"}
     for f in F.items:
+        f["discovered_by"] = "shodan" if f["source"] != "live" or f["svc_key"] in via_shodan else "live"
         f["priority_score"], f["priority"] = priority_of(f)
         f["sla_days"] = SLA_DAYS[f["priority"]] if f["severity"] != "info" else None
         ident = f["svc_key"] if f["asset"].startswith(f["svc_key"] + " ") or f["asset"] == f["svc_key"] else f["asset"]
@@ -2044,17 +2342,48 @@ def analyze(obs, now=None, kev_feed=None, epss=None):
     return sorted(F.items, key=lambda f: (int(f["priority"][1]), -f["priority_score"], -SEV_ORDER[f["severity"]], f["category"], f["asset"]))
 
 
-def apply_baseline(findings, path):
-    """Mark findings new/recurring vs a previous exposure_report.json and list fixed ones."""
+def _baseline_state(f, obs):
+    """Is an earlier finding that is absent from this run fixed, or was it simply not looked at?"""
+    m = re.fullmatch(r"(.+):(\d+)(/udp)?", f.get("svc_key", ""))
+    ip, port = (m.group(1), int(m.group(2))) if m else (f.get("svc_key", ""), None)
+    if not is_ip(ip):
+        return "fixed"
+    if f.get("source", "live") != "live":
+        sh = obs.get("shodan") or {}
+        if ip not in sh.get("checked", []):
+            return "not_checked"
+        rec = sh.get("ips", {}).get(ip)
+        now_src = rec["source"] if rec else f["source"]
+        if now_src != f["source"] or (rec and rec["noisy"]):
+            return "not_checked"  # InternetDB and the full API do not see the same detail
+        if m and not m.group(3) and any(s["ip"] == ip and s["port"] == port for s in obs["services"]) and not f.get("cves"):
+            return "superseded"   # the live scan now reports this port itself
+        return "fixed"
+    if port and (obs.get("passive") or f.get("discovered_by") == "shodan") and port not in obs.get("tried", {}).get(ip, ()):
+        return "not_checked"
+    return "fixed"
+
+
+def apply_baseline(findings, path, obs=None):
+    """Mark findings new/recurring vs a previous exposure_report.json. Returns (fixed, not_checked)."""
     with open(path, encoding="utf-8") as fh:
-        old = {f["id"]: f for f in json.load(fh).get("findings", [])}
+        rep = json.load(fh)
+    old = {f["id"]: f for f in rep.get("not_checked", []) + rep.get("findings", [])}
     cur = {f["id"] for f in findings}
     for f in findings:
         if f["id"] in old:
             f["status"], f["first_seen"] = "recurring", old[f["id"]].get("first_seen", f["first_seen"])
-    fixed = [{"id": o["id"], "severity": o["severity"], "asset": o["asset"], "title": o["title"],
-              "first_seen": o.get("first_seen", "")} for i, o in old.items() if i not in cur]
-    return fixed
+    fixed, not_checked = [], []
+    for i, o in old.items():
+        if i in cur:
+            continue
+        state = _baseline_state(o, obs or {"services": []})
+        if state == "not_checked":
+            not_checked.append({**o, "status": "not checked"})  # carried forward so history survives a gap
+        elif state == "fixed":
+            fixed.append({"id": o["id"], "severity": o["severity"], "asset": o["asset"], "title": o["title"],
+                          "first_seen": o.get("first_seen", "")})
+    return fixed, not_checked
 
 
 def summarize(obs, findings, now=None, fixed=None):
@@ -2073,7 +2402,7 @@ def summarize(obs, findings, now=None, fixed=None):
     score = round(sum(top) / len(top)) if top else 0
     p1v = any(f["priority"] == "P1" and f["validated"] for f in findings)
     kevs = [f for f in findings if f["kev"]]
-    grade = "F" if (p1v or kevs) else "D" if pri["P1"] else "C" if pri["P2"] else "B" if pri["P3"] else "A"
+    grade = "F" if (p1v or any(f["source"] == "live" for f in kevs)) else "D" if pri["P1"] else "C" if pri["P2"] else "B" if pri["P3"] else "A"
 
     certs = []
     for s in obs["services"]:
@@ -2133,7 +2462,7 @@ def summarize(obs, findings, now=None, fixed=None):
     for f in findings:
         cats[f["category"]] = cats.get(f["category"], 0) + 1
     hosts = obs["hosts"].values()
-    ot = sum(1 for f in findings if f["category"] == "OT / ICS Exposure")
+    ot = sum(1 for f in findings if f["category"] == "OT / ICS Exposure" and f["source"] == "live")
     crit_valid = sum(1 for f in findings if f["severity"] == "critical" and f["validated"])
 
     # 60-second narrative for leadership
@@ -2154,6 +2483,9 @@ def summarize(obs, findings, now=None, fixed=None):
     if bits:
         txt = "; ".join(bits)
         narrative.append(txt[0].upper() + txt[1:] + ".")
+    third = [f for f in findings if f["source"] != "live"]
+    if third:
+        narrative.append(f"Shodan reported {len(third)} further item(s) this scan could not confirm; validate them before acting.")
     narrative.append("Ask of leadership: approve emergency change windows for P1 items and confirm owners for each affected asset"
                      + (f"; {len(fixed)} item(s) were fixed since the last scan." if fixed else "."))
 
@@ -2175,7 +2507,7 @@ def summarize(obs, findings, now=None, fixed=None):
     }
 
 
-def build_report(obs, findings, meta, fixed=None):
+def build_report(obs, findings, meta, fixed=None, not_checked=None):
     summ = summarize(obs, findings, fixed=fixed)
     worst = {}
     for f in findings:
@@ -2190,6 +2522,7 @@ def build_report(obs, findings, meta, fixed=None):
             "products": [f"{p['product']} {p['version']}" for p in s["products"]],
             "banner": s["banner"][:160], "titles": sorted({h["title"] for h in s["http"] if h["title"]})[:3],
             "shared": s["shared"], "cdn": s.get("cdn") or "", "tarpit": bool(s.get("tarpit")),
+            "via": s.get("via", ""),
         })
     hosts = []
     internal = {i["host"]: i["ip"] for i in obs.get("internal_ips", [])}
@@ -2223,7 +2556,10 @@ def build_report(obs, findings, meta, fixed=None):
         summ["narrative"].insert(len(summ["narrative"]) - 1,
                                  f"{summ['related_high']} other domain(s) appear to belong to the organization but were not in scope; "
                                  "confirm ownership and add them to the next scan.")
-    return {"meta": meta, "summary": summ, "findings": findings, "services": services, "hosts": hosts,
+    shodan = [{"ip": ip, "org": r["org"], **s, "vulns": len(s["vulns"]), "source": r["source"],
+               "status": "ignored: tarpit / honeypot" if r["noisy"] else shodan_status(obs, ip, s)}
+              for ip, r in sorted((obs.get("shodan") or {}).get("ips", {}).items()) for s in r["services"]]
+    return {"shodan": shodan, "not_checked": not_checked or [], "meta": meta, "summary": summ, "findings": findings, "services": services, "hosts": hosts,
             "dns": dnsp, "related": related, "errors": obs.get("errors", [])}
 
 
@@ -2236,6 +2572,7 @@ def _csv_safe(v):
 
 
 def write_outputs(report, outdir):
+    report = scrub(report)
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, "exposure_report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, default=str)
@@ -2249,18 +2586,22 @@ def write_outputs(report, outdir):
     wcsv("findings.csv",
          ["id", "priority", "priority_score", "severity", "sla_days", "status", "first_seen", "owner", "category", "asset_class",
           "asset", "title", "detail", "evidence", "recommendation", "validated", "confidence", "kev", "epss", "cves",
-          "nist_csf", "cis_v8", "refs"],
+          "nist_csf", "cis_v8", "refs", "source"],
          [[x["id"], x["priority"], x["priority_score"], x["severity"], x["sla_days"] or "", x["status"], x["first_seen"], "",
            x["category"], x["asset_class"], x["asset"], x["title"], x["detail"], x["evidence"], x["recommendation"],
            "yes" if x["validated"] else "needs validation", x["confidence"], "yes" if x["kev"] else "",
-           "" if x["epss"] is None else f"{x['epss']:.3f}", " ".join(x["cves"]), x["csf"], x["cis"], " ".join(x["refs"])]
+           "" if x["epss"] is None else f"{x['epss']:.3f}", " ".join(x["cves"]), x["csf"], x["cis"], " ".join(x["refs"]), x["source"]]
           for x in report["findings"]])
-    wcsv("services.csv", ["ip", "port", "service", "risk", "asset_class", "hostnames", "products", "titles", "banner", "cdn", "tarpit"],
+    wcsv("services.csv", ["ip", "port", "service", "risk", "asset_class", "hostnames", "products", "titles", "banner", "cdn", "tarpit", "found_via"],
          [[s["ip"], s["port"], s["service"], s["risk"], s["class"], " ".join(s["hostnames"]), "; ".join(s["products"]),
-           "; ".join(s["titles"]), s["banner"], s["cdn"], s["tarpit"]] for s in report["services"]])
+           "; ".join(s["titles"]), s["banner"], s["cdn"], s["tarpit"], s["via"] or "scan"] for s in report["services"]])
     wcsv("hosts.csv", ["hostname", "ipv4", "ipv6", "cname_chain", "sources", "tags"],
          [[h["name"], " ".join(h["a"]), " ".join(h["aaaa"]), " -> ".join(h["cname"]), " ".join(h["sources"]), " ".join(h["tags"])]
           for h in report["hosts"]])
+    if report["meta"].get("shodan"):
+        wcsv("shodan.csv", ["ip", "port", "transport", "service", "product", "last_seen", "cve_count", "live_scan", "org", "source"],
+             [[x["ip"], x["port"], x["transport"], x["module"], x["product"], x["last_seen"], x["vulns"], x["status"], x["org"],
+               x["source"]] for x in report["shodan"]])
     rel = report.get("related", [])
     wcsv("related_domains.csv", ["domain", "confidence", "score", "resolves", "brand_match", "sources", "evidence"],
          [[r["domain"], r["confidence"], r["score"], r["resolves"], r["brand_match"], " ".join(r["sources"]),
@@ -2346,6 +2687,7 @@ details summary{cursor:pointer;color:var(--low)}
 </div>
 <h2>VPN, edge &amp; high-value applications</h2><div class="card"><table id="edge"><thead><tr><th>Product</th><th>Type</th><th>Asset</th><th>Hostnames</th><th>URL</th><th>Evidence</th></tr></thead><tbody></tbody></table></div>
 <h2>Exposed services</h2><div class="card"><div class="controls"><input id="sq" placeholder="Filter services..." size="30"></div><table id="svc"><thead><tr><th>Worst finding</th><th>IP</th><th>Port</th><th>Service</th><th>Class</th><th>Software</th><th>Hostnames</th><th>Banner / title</th></tr></thead><tbody></tbody></table></div>
+<div id="shodanbox" style="display:none"><h2>Shodan observations</h2><div class="card"><p class="mute" id="shnote"></p><table id="shodan"><thead><tr><th>IP</th><th>Port</th><th>Service</th><th>Software</th><th>Last seen</th><th>CVEs</th><th>Live scan</th></tr></thead><tbody></tbody></table></div></div>
 <h2>TLS certificates</h2><div class="card"><table id="certs"><thead><tr><th>Host</th><th>Port</th><th>Subject CN</th><th>Issuer</th><th>Expires</th><th>Days left</th><th>Key / Sig</th><th>Trust</th></tr></thead><tbody></tbody></table></div>
 <h2>DNS, email &amp; identity posture</h2><div class="card"><table id="dns"><thead><tr><th>Domain</th><th>SPF</th><th>DMARC</th><th>CAA</th><th>DNSSEC</th><th>MTA-STS</th><th>Zone transfer</th><th>M365 tenant</th><th>MX / NS / SPF netblocks</th></tr></thead><tbody></tbody></table></div>
 <h2>Related domains (not in scope)</h2><div class="card"><p class="mute" id="relnote"></p><table id="related"><thead><tr><th>Confidence</th><th>Domain</th><th>Resolves</th><th>Evidence</th></tr></thead><tbody></tbody></table></div>
@@ -2385,14 +2727,16 @@ kp(S.certs_expired+' / '+S.certs_expiring_30,'Certs expired / ≤30 days',S.cert
 if(M.baseline)kp(S.new+' / '+S.fixed.length,'New / fixed since baseline');
 kp((S.related_high||0)+' / '+(S.related_total||0),'Related domains: high / total',S.related_high?'var(--med)':'');
 document.getElementById('cov').textContent=`Coverage & confidence: ${S.validated} findings directly validated, ${S.needs_validation} inferred (banner/version or unconfirmed) and marked "needs validation". `+
- `Not covered: UDP (IKE, SNMP), ports outside the curated list, VPN firmware versions, hosts not in CT/DNS. See limitations below.`;
+ `Not covered: ${M.shodan?'UDP and non-standard ports Shodan has not recorded':'UDP (IKE, SNMP), ports outside the curated list'}, VPN firmware versions, hosts not in CT/DNS. See limitations below.`;
 const tot=SEV.reduce((a,s)=>a+S.severity[s],0)||1;const bar=document.getElementById('sevbar'),leg=document.getElementById('sevleg');
 SEV.forEach(s=>{if(S.severity[s])bar.appendChild(el('div',{style:`width:${100*S.severity[s]/tot}%;background:${COL[s]}`,title:s+': '+S.severity[s]}));
  leg.appendChild(el('span',null,el('i',{style:'background:'+COL[s]}),`${s} ${S.severity[s]}`));});
 const cb=document.getElementById('catbars');const cmax=Math.max(1,...Object.values(S.categories));
 for(const [c,n] of Object.entries(S.categories))cb.appendChild(el('div',{class:'hbar'},el('span',null,c),el('div',{class:'t'},el('div',{style:`width:${100*n/cmax}%`})),el('span',null,n)));
 if(M.baseline){const fb=document.getElementById('fixedbox');fb.appendChild(el('b',null,`Fixed since baseline (${S.fixed.length})`));
- const ul=el('ul',{class:'mono'});S.fixed.slice(0,15).forEach(f=>ul.appendChild(el('li',null,`${f.id} ${f.severity} ${f.title} @ ${f.asset}`)));fb.appendChild(ul);}
+ const ul=el('ul',{class:'mono'});S.fixed.slice(0,15).forEach(f=>ul.appendChild(el('li',null,`${f.id} ${f.severity} ${f.title} @ ${f.asset}`)));fb.appendChild(ul);
+ if(R.not_checked.length){fb.appendChild(el('b',null,`Not checked this run (${R.not_checked.length}), not counted as fixed`));
+ const nl=el('ul',{class:'mono'});R.not_checked.slice(0,15).forEach(f=>nl.appendChild(el('li',null,`${f.id} ${f.severity} ${f.title} @ ${f.asset}`)));fb.appendChild(nl);}}
 const at=document.querySelector('#actions tbody');
 S.actions.forEach(a=>at.appendChild(el('tr',null,el('td',null,pri(a.priority),el('div',null,sev(a.severity))),
  el('td',null,el('b',null,a.title),el('div',null,a.kev?el('span',{class:'badge b-kev'},'CISA KEV'):null,el('span',{class:'badge '+(a.validated?'b-ok':'b-val')},a.validated?'Validated':'Needs validation')),
@@ -2428,10 +2772,15 @@ if(!S.edge.length)empty(eb,6,'No VPN, edge-appliance or high-value application p
 // services
 const sb=document.querySelector('#svc tbody');function renderS(){const q=document.getElementById('sq').value.toLowerCase();sb.textContent='';
  R.services.slice().sort((a,b)=>RANK[a.risk]-RANK[b.risk]||a.ip.localeCompare(b.ip)||a.port-b.port).filter(s=>!q||JSON.stringify(s).toLowerCase().includes(q)).forEach(s=>
- sb.appendChild(el('tr',null,el('td',null,sev(s.risk)),el('td',{class:'mono'},s.ip),el('td',{class:'mono'},s.port),el('td',null,s.service,s.shared?el('span',{class:'tag'},s.cdn||'shared infra'):null,s.tarpit?el('span',{class:'tag'},'tarpit?'):null),
+ sb.appendChild(el('tr',null,el('td',null,sev(s.risk)),el('td',{class:'mono'},s.ip),el('td',{class:'mono'},s.port),el('td',null,s.service,s.shared?el('span',{class:'tag'},s.cdn||'shared infra'):null,s.tarpit?el('span',{class:'tag'},'tarpit?'):null,s.via?el('span',{class:'tag'},'found via Shodan'):null),
  el('td',null,s.class),el('td',{class:'mono'},s.products.join(', ')),el('td',{class:'mono'},s.hostnames.slice(0,5).join(', ')+(s.hostnames.length>5?' …':'')),el('td',{class:'mono'},(s.titles.join(' | ')||s.banner)))));
  if(!R.services.length)empty(sb,8,'No open services (or passive mode).');}
 document.getElementById('sq').oninput=renderS;renderS();
+// shodan
+if(M.shodan){document.getElementById('shodanbox').style.display='';const st=document.querySelector('#shodan tbody');
+ document.getElementById('shnote').textContent=`Data source: Shodan (www.shodan.io), ${M.shodan.source}. ${M.shodan.checked} IP(s) looked up, ${M.shodan.not_checked} not looked up. Third-party observations: validate before acting.`;
+ R.shodan.forEach(x=>st.appendChild(el('tr',null,el('td',{class:'mono'},x.ip),el('td',{class:'mono'},x.port+'/'+x.transport),el('td',null,x.module||'-'),el('td',{class:'mono'},x.product||'-'),el('td',null,x.last_seen||'n/a'),el('td',null,x.vulns),el('td',null,x.status))));
+ if(!R.shodan.length)empty(st,7,'Shodan has no services recorded for the IPs looked up.');}
 // certs
 const cbd=document.querySelector('#certs tbody');S.certs.forEach(c=>{const d=c.days_left;const dc=d==null?'':d<0?'bad':d<=30?'warn':'good';
  cbd.appendChild(el('tr',null,el('td',{class:'mono'},c.host),el('td',null,c.port),el('td',{class:'mono'},c.subject_cn),el('td',null,c.issuer),el('td',null,c.not_after),el('td',{class:dc},d==null?'?':d),el('td',{class:'mono'},c.key+' / '+c.sig_alg),el('td',{class:c.trusted?'good':'bad'},c.trusted?'Trusted':(c.verify_error||'Untrusted'))));});
@@ -2608,6 +2957,13 @@ def demo_observations():
                  "served-cert-san: SAN on the certificate served by files.acme-demo.test:443"]},
                 {"domain": "acme-demo.example", "score": 1, "confidence": "low", "resolves": False, "brand_match": True,
                  "sources": ["tld-variant"], "evidence": ["tld-variant: same brand name on another TLD (registered)"]}],
+            "tried": {"203.0.113.20": set(DEFAULT_PORTS), "203.0.113.60": set(DEFAULT_PORTS)},
+            "shodan": {"plan": "demo", "not_checked": [], "checked": ["203.0.113.20", "203.0.113.60"], "ips": {
+                "203.0.113.20": {"source": "shodan", "org": "Example ISP", "tags": ["vpn"], "noisy": False, "host_vulns": [], "services": [
+                    {"port": 500, "transport": "udp", "module": "ike", "product": "", "last_seen": utcnow().strftime("%Y-%m-%d"), "vulns": [], "verified": []}]},
+                "203.0.113.60": {"source": "shodan", "org": "Example ISP", "tags": ["ics"], "noisy": False, "host_vulns": [], "services": [
+                    {"port": 8081, "transport": "tcp", "module": "http", "product": "", "last_seen": "2026-01-15", "vulns": [], "verified": []},
+                    {"port": 47808, "transport": "udp", "module": "bacnet", "product": "Demo BACnet controller", "last_seen": utcnow().strftime("%Y-%m-%d"), "vulns": [], "verified": []}]}}},
             "related_orgs": ["Acme Manufacturing Inc."], "m365_tenant": "acmedemo", "related_scanned": []}
 
 
@@ -2650,7 +3006,7 @@ def parse_ports(spec):
 
 LIMITATIONS = [
     "Point-in-time snapshot from one vantage point; firewalls/geo-blocking may hide or alter services.",
-    "Only the curated port list was checked (TCP connect). UDP services (IKE 500/4500, SNMP 161, DNS) are not scanned in v1.",
+    "Only the curated port list was checked (TCP connect). UDP is never scanned; with --shodan, UDP and non-standard ports that Shodan has recorded are reported.",
     "Subdomain discovery relies on Certificate Transparency and a wordlist; hosts without public certificates or guessable names may be missed.",
     "Vulnerability matches are banner/version based and must be validated: Linux distributions often backport fixes without changing version strings.",
     "VPN/edge appliances rarely disclose firmware versions; verify patch level against vendor advisories and CISA KEV.",
@@ -2658,7 +3014,7 @@ LIMITATIONS = [
     "Non-public addresses found in public DNS are reported but never scanned. IPv6 is scanned only with --ipv6.",
     "Single TCP connect attempt per port; transient loss can cause misses. Hosts answering on >80% of ports are treated as tarpits.",
     "Related domains come from CT co-domains, the M365 tenant, certificate organization, redirects/links, CNAMEs and TLD variants. Reverse-WHOIS (paid) is not used, so domains with no shared certificate, tenant or link may still be missed. Ownership of every candidate must be confirmed before scanning.",
-    "v2: Shodan/Censys enrichment will add historical services, non-standard ports, ASN/netblock discovery and vendor firmware versions.",
+    "Shodan data (--shodan) is a third-party observation that may be out of date. Those findings are capped at P2 and must be validated.",
 ]
 
 
@@ -2687,6 +3043,9 @@ def main(argv=None):
                     help="Legal org name as it appears on certificates, e.g. 'Sloan Valve Company' (repeatable)")
     ap.add_argument("--no-tld-variants", action="store_true", help="Skip brand-name checks on other TLDs")
     ap.add_argument("--no-feeds", action="store_true", help="Do not download CISA KEV / FIRST EPSS feeds")
+    ap.add_argument("--shodan", action="store_true",
+                    help="Look up in-scope IPs in Shodan (sends those IPs to Shodan). Key: SHODAN_API_KEY env var; without it, InternetDB")
+    ap.add_argument("--shodan-max-ips", type=int, default=256, help="Cap on Shodan lookups (the API allows about 1 per second)")
     ap.add_argument("--baseline", help="Previous exposure_report.json to diff against (new / recurring / fixed)")
     ap.add_argument("--engagement-id", default="", help="Change/approval ticket or engagement reference (recorded in report)")
     ap.add_argument("--approved-by", default="", help="Name of the person who authorized the scan (recorded in report)")
@@ -2735,6 +3094,8 @@ def main(argv=None):
                 ap.error(f"invalid CIDR: {c}")
         if a.threads < 1 or a.timeout <= 0 or a.dns_timeout <= 0 or a.max_vhosts < 1 or a.service_budget <= 0:
             ap.error("--threads/--max-vhosts must be >= 1; timeouts and --service-budget must be > 0")
+        if a.shodan_max_ips < 1:
+            ap.error("--shodan-max-ips must be >= 1")
         if a.only_owned_ips and not a.cidr:
             ap.error("--only-owned-ips requires at least one --cidr")
         if not a.domains and not a.cidr:
@@ -2759,10 +3120,10 @@ def main(argv=None):
         pre = analyze(obs)
         kev_feed, epss = load_threat_feeds([c for f in pre for c in f["cves"]])
     findings = analyze(obs, kev_feed=kev_feed, epss=epss)
-    fixed = None
+    fixed, not_checked = None, []
     if a.baseline:
-        fixed = apply_baseline(findings, a.baseline)
-        log(f"Baseline diff: {sum(f['status'] == 'new' for f in findings)} new, {len(fixed)} fixed")
+        fixed, not_checked = apply_baseline(findings, a.baseline, obs)
+        log(f"Baseline diff: {sum(f['status'] == 'new' for f in findings)} new, {len(fixed)} fixed, {len(not_checked)} not checked")
     finished = utcnow()
     meta = {
         "org": a.org, "domains": a.domains, "cidrs": a.cidr, "mode": mode, "version": VERSION,
@@ -2778,7 +3139,11 @@ def main(argv=None):
         "related_scanned": obs.get("related_scanned", []), "related_orgs": obs.get("related_orgs", []),
         "m365_tenant": obs.get("m365_tenant"),
     }
-    report = build_report(obs, findings, meta, fixed=fixed)
+    if obs.get("shodan"):
+        srcs = sorted({r["source"] for r in obs["shodan"]["ips"].values()})
+        meta["shodan"] = {"source": " + ".join(srcs) or "no records found", "checked": len(obs["shodan"]["checked"]),
+                          "not_checked": len(obs["shodan"]["not_checked"])}
+    report = build_report(obs, findings, meta, fixed=fixed, not_checked=not_checked)
     stamp = started.strftime("%Y%m%d-%H%M%S")
     outdir = os.path.join(a.out, f"{re.sub(r'[^A-Za-z0-9._-]+', '_', a.domains[0] if a.domains else 'scan')}_{stamp}")
     path = write_outputs(report, outdir)

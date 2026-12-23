@@ -1,0 +1,4 @@
+﻿domain,confidence,score,resolves,brand_match,sources,evidence
+acme-industrial.test,high,7,True,True,m365-tenant shared-cert,m365-tenant: same Microsoft 365 tenant as acme-demo.test (acmedemo) | shared-cert: on the same certificate as acme-demo.test names (CT log)
+acmeparts.test,high,4,True,True,cname-target served-cert-san,cname-target: shop.acme-demo.test -> store.acmeparts.test | served-cert-san: SAN on the certificate served by files.acme-demo.test:443
+acme-demo.example,low,1,False,True,tld-variant,tld-variant: same brand name on another TLD (registered)

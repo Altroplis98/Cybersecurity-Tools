@@ -1,4 +1,46 @@
 {
+  "shodan": [
+    {
+      "ip": "203.0.113.20",
+      "org": "Example ISP",
+      "port": 500,
+      "transport": "udp",
+      "module": "ike",
+      "product": "",
+      "last_seen": "2026-12-23",
+      "vulns": 0,
+      "verified": [],
+      "source": "shodan",
+      "status": "UDP: not checked live"
+    },
+    {
+      "ip": "203.0.113.60",
+      "org": "Example ISP",
+      "port": 8081,
+      "transport": "tcp",
+      "module": "http",
+      "product": "",
+      "last_seen": "2026-01-15",
+      "vulns": 0,
+      "verified": [],
+      "source": "shodan",
+      "status": "not scanned"
+    },
+    {
+      "ip": "203.0.113.60",
+      "org": "Example ISP",
+      "port": 47808,
+      "transport": "udp",
+      "module": "bacnet",
+      "product": "Demo BACnet controller",
+      "last_seen": "2026-12-23",
+      "vulns": 0,
+      "verified": [],
+      "source": "shodan",
+      "status": "UDP: not checked live"
+    }
+  ],
+  "not_checked": [],
   "meta": {
     "org": "Acme Manufacturing (DEMO)",
     "domains": [
@@ -6,22 +48,23 @@
     ],
     "cidrs": [],
     "mode": "demo",
-    "version": "1.1.1",
-    "started": "2026-12-04 00:45",
-    "finished": "2026-12-04 00:45",
+    "version": "1.3.0",
+    "started": "2026-12-23 00:05",
+    "finished": "2026-12-23 00:05",
     "duration_s": 0.0,
     "discovery": "seed domains, Certificate Transparency, DNS wordlist",
     "ports": "default",
     "limitations": [
       "Point-in-time snapshot from one vantage point; firewalls/geo-blocking may hide or alter services.",
-      "Only the curated port list was checked (TCP connect). UDP services (IKE 500/4500, SNMP 161, DNS) are not scanned in v1.",
+      "Only the curated port list was checked (TCP connect). UDP is never scanned; with --shodan, UDP and non-standard ports that Shodan has recorded are reported.",
       "Subdomain discovery relies on Certificate Transparency and a wordlist; hosts without public certificates or guessable names may be missed.",
       "Vulnerability matches are banner/version based and must be validated: Linux distributions often backport fixes without changing version strings.",
       "VPN/edge appliances rarely disclose firmware versions; verify patch level against vendor advisories and CISA KEV.",
       "Hosts on shared CDN/SaaS infrastructure (CNAME, Cloudflare ranges or CDN reverse DNS) were limited to web checks to avoid scanning third-party tenants.",
       "Non-public addresses found in public DNS are reported but never scanned. IPv6 is scanned only with --ipv6.",
       "Single TCP connect attempt per port; transient loss can cause misses. Hosts answering on >80% of ports are treated as tarpits.",
-      "v2: Shodan/Censys enrichment will add historical services, non-standard ports, ASN/netblock discovery and vendor firmware versions."
+      "Related domains come from CT co-domains, the M365 tenant, certificate organization, redirects/links, CNAMEs and TLD variants. Reverse-WHOIS (paid) is not used, so domains with no shared certificate, tenant or link may still be missed. Ownership of every candidate must be confirmed before scanning.",
+      "Shodan data (--shodan) is a third-party observation that may be out of date. Those findings are capped at P2 and must be validated."
     ],
     "engagement_id": "",
     "approved_by": "",
@@ -38,7 +81,14 @@
       "no_web_checks": false,
       "auth_checks": false,
       "no_m365": false,
+      "no_related": false,
+      "scan_related": false,
+      "max_related": 10,
+      "org_name": [],
+      "no_tld_variants": false,
       "no_feeds": false,
+      "shodan": false,
+      "shodan_max_ips": 256,
       "baseline": null,
       "engagement_id": "",
       "approved_by": "",
@@ -54,31 +104,43 @@
       "max_ips": 4096,
       "max_vhosts": 4,
       "service_budget": 90,
-      "out": "/tmp/final",
+      "out": "/tmp/d",
       "demo": true,
       "quiet": true
     },
-    "threat_feeds": "offline built-in flags"
+    "threat_feeds": "offline built-in flags",
+    "related_scanned": [],
+    "related_orgs": [
+      "Acme Manufacturing Inc."
+    ],
+    "m365_tenant": "acmedemo",
+    "shodan": {
+      "source": "shodan",
+      "checked": 2,
+      "not_checked": 0
+    }
   },
   "summary": {
     "severity": {
       "critical": 11,
-      "high": 15,
+      "high": 16,
       "medium": 14,
-      "low": 13,
+      "low": 16,
       "info": 2
     },
     "priority": {
       "P1": 10,
       "P2": 8,
-      "P3": 19,
-      "P4": 16
+      "P3": 20,
+      "P4": 19
     },
     "score": 60,
     "grade": "F",
     "narrative": [
       "10 priority-1 exposure(s) need remediation within 7 days, led by: Internet-exposed OT protocol (Modbus); Redis unauthenticated access; Jenkins CLI arbitrary file read -> RCE (CVE-2024-23897).",
       "4 finding(s) match vulnerabilities CISA lists as actively exploited (pending version validation); 1 industrial-control (OT/ICS) service(s) answer from the internet; 3 VPN/edge or high-value application portal(s) are internet-facing and must be kept on current firmware.",
+      "Shodan reported 2 further item(s) this scan could not confirm; validate them before acting.",
+      "2 other domain(s) appear to belong to the organization but were not in scope; confirm ownership and add them to the next scan.",
       "Ask of leadership: approve emergency change windows for P1 items and confirm owners for each affected asset."
     ],
     "hostnames": 17,
@@ -89,28 +151,28 @@
     "ot_exposures": 1,
     "critical_validated": 8,
     "validated": 43,
-    "needs_validation": 12,
+    "needs_validation": 16,
     "certs_expiring_30": 2,
     "certs_expired": 1,
     "kev_findings": 4,
-    "new": 55,
+    "new": 59,
     "recurring": 0,
     "fixed": [],
     "categories": {
       "Certificate": 8,
       "Vulnerable Version": 7,
       "Web Misconfiguration": 7,
-      "Exposed Service": 5,
+      "Exposed Service": 6,
       "End-of-Life Software": 4,
       "Information Disclosure": 4,
+      "Asset Hygiene": 4,
       "Exposed Admin Interface": 3,
       "Remote Access / Edge": 3,
       "DNS & Email": 3,
+      "OT / ICS Exposure": 2,
       "Unauthenticated Access": 2,
       "Sensitive Exposure": 2,
       "Subdomain Takeover": 2,
-      "Asset Hygiene": 2,
-      "OT / ICS Exposure": 1,
       "High-Value Application": 1,
       "TLS Configuration": 1
     },
@@ -507,6 +569,17 @@
         ]
       },
       {
+        "asset": "203.0.113.60:47808/udp",
+        "class": "OT/ICS",
+        "score": 35,
+        "priority": "P3",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "BACnet (47808/udp) seen by Shodan"
+        ]
+      },
+      {
         "asset": "203.0.113.30:443",
         "class": "Identity / messaging",
         "score": 25,
@@ -571,6 +644,17 @@
         ]
       },
       {
+        "asset": "203.0.113.20:500/udp",
+        "class": "Edge / remote access",
+        "score": 8,
+        "priority": "P4",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "IKE / IPsec VPN (500/udp) seen by Shodan"
+        ]
+      },
+      {
         "asset": "intranet.acme-demo.test",
         "class": "Web",
         "score": 3,
@@ -591,6 +675,28 @@
         "titles": [
           "Dangling CNAME record"
         ]
+      },
+      {
+        "asset": "acme-industrial.test",
+        "class": "DNS / email",
+        "score": 0,
+        "priority": "P4",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "Domain likely owned by the organization but not in scan scope"
+        ]
+      },
+      {
+        "asset": "acmeparts.test",
+        "class": "DNS / email",
+        "score": 0,
+        "priority": "P4",
+        "findings": 1,
+        "kev": 0,
+        "titles": [
+          "Domain likely owned by the organization but not in scan scope"
+        ]
       }
     ],
     "certs": [
@@ -600,7 +706,7 @@
         "ip": "203.0.113.40",
         "subject_cn": "dev.acme-demo.test",
         "issuer": "Let's Encrypt",
-        "not_after": "2026-11-22",
+        "not_after": "2026-12-11",
         "days_left": -13,
         "sans": [
           "dev.acme-demo.test"
@@ -617,7 +723,7 @@
         "ip": "203.0.113.20",
         "subject_cn": "vpn.acme-demo.test",
         "issuer": "DigiCert Inc",
-        "not_after": "2026-12-13",
+        "not_after": "2027-01-01",
         "days_left": 8,
         "sans": [
           "vpn.acme-demo.test"
@@ -634,7 +740,7 @@
         "ip": "203.0.113.30",
         "subject_cn": "mail.acme-demo.test",
         "issuer": "DigiCert Inc",
-        "not_after": "2026-12-26",
+        "not_after": "2027-01-14",
         "days_left": 21,
         "sans": [
           "mail.acme-demo.test"
@@ -651,7 +757,7 @@
         "ip": "203.0.113.10",
         "subject_cn": "www.acme-demo.test",
         "issuer": "Let's Encrypt",
-        "not_after": "2027-02-03",
+        "not_after": "2027-02-22",
         "days_left": 60,
         "sans": [
           "acme-demo.test",
@@ -669,7 +775,7 @@
         "ip": "198.51.100.5",
         "subject_cn": "shop.acme-demo.test",
         "issuer": "Let's Encrypt",
-        "not_after": "2027-02-12",
+        "not_after": "2027-03-03",
         "days_left": 69,
         "sans": [
           "shop.acme-demo.test"
@@ -686,7 +792,7 @@
         "ip": "203.0.113.55",
         "subject_cn": "files.acme-demo.test",
         "issuer": "DigiCert Inc",
-        "not_after": "2027-05-03",
+        "not_after": "2027-05-22",
         "days_left": 149,
         "sans": [
           "files.acme-demo.test"
@@ -703,7 +809,7 @@
         "ip": "203.0.113.21",
         "subject_cn": "remote.acme-demo.test",
         "issuer": "DigiCert Inc",
-        "not_after": "2027-06-22",
+        "not_after": "2027-07-11",
         "days_left": 199,
         "sans": [
           "remote.acme-demo.test"
@@ -720,7 +826,7 @@
         "ip": "203.0.113.20",
         "subject_cn": "FortiGate",
         "issuer": "Fortinet",
-        "not_after": "2028-01-08",
+        "not_after": "2028-01-27",
         "days_left": 399,
         "sans": [
           "FortiGate"
@@ -737,7 +843,7 @@
         "ip": "203.0.113.42",
         "subject_cn": "localhost",
         "issuer": "localhost",
-        "not_after": "2029-05-22",
+        "not_after": "2029-06-10",
         "days_left": 899,
         "sans": [
           "localhost"
@@ -784,7 +890,9 @@
         "severity": "high",
         "note": "e.g. CVE-2023-34362 (KEV)"
       }
-    ]
+    ],
+    "related_high": 2,
+    "related_total": 3
   },
   "findings": [
     {
@@ -806,12 +914,14 @@
       "epss": null,
       "csf": "PR.IR-01, ID.AM-03",
       "cis": "CIS 12.2, 13.4",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 80,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-A1712547",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -832,12 +942,14 @@
       "epss": null,
       "csf": "PR.AA-05, PR.PS-01",
       "cis": "CIS 4.1, 6.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 70,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-93E3EC54",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -863,12 +975,14 @@
       "epss": null,
       "csf": "ID.RA-01, PR.PS-02",
       "cis": "CIS 7.1, 7.4, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 63,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-A91DF942",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -889,12 +1003,14 @@
       "epss": null,
       "csf": "PR.IR-01, ID.AM-03",
       "cis": "CIS 4.4, 12.2",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 60,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-EE780C35",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -915,12 +1031,14 @@
       "epss": null,
       "csf": "PR.IR-01, ID.AM-03",
       "cis": "CIS 4.4, 12.2",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 60,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-E0559820",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -941,12 +1059,14 @@
       "epss": null,
       "csf": "PR.DS-01, PR.PS-01",
       "cis": "CIS 3.3, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 60,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-1A4E82D5",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -967,12 +1087,14 @@
       "epss": null,
       "csf": "PR.AA-05, PR.PS-01",
       "cis": "CIS 4.1, 6.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 60,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-3A0D256A",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -998,12 +1120,14 @@
       "epss": null,
       "csf": "ID.RA-01, PR.PS-02",
       "cis": "CIS 7.1, 7.4, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 55,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-563A7A58",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -1029,12 +1153,14 @@
       "epss": null,
       "csf": "ID.RA-01, PR.PS-02",
       "cis": "CIS 7.1, 7.4, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 55,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-5045ED86",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1060,12 +1186,14 @@
       "epss": null,
       "csf": "ID.RA-01, PR.PS-02",
       "cis": "CIS 7.1, 7.4, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 40,
       "priority": "P1",
       "sla_days": 7,
       "id": "EXP-93BE8C51",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -1086,12 +1214,14 @@
       "epss": null,
       "csf": "PR.IR-01, ID.AM-03",
       "cis": "CIS 4.4, 12.2",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 50,
       "priority": "P2",
       "sla_days": 30,
       "id": "EXP-42D0438E",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "critical",
@@ -1112,12 +1242,14 @@
       "epss": null,
       "csf": "PR.IR-01, ID.AM-03",
       "cis": "CIS 4.4, 12.2",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 50,
       "priority": "P2",
       "sla_days": 30,
       "id": "EXP-185164B8",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1138,12 +1270,14 @@
       "epss": null,
       "csf": "PR.DS-01, PR.PS-01",
       "cis": "CIS 3.3, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 45,
       "priority": "P2",
       "sla_days": 30,
       "id": "EXP-9426F91C",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1164,19 +1298,21 @@
       "epss": null,
       "csf": "ID.AM-03, PR.PS-01",
       "cis": "CIS 1.1, 4.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 45,
       "priority": "P2",
       "sla_days": 30,
       "id": "EXP-5B0C19B8",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
       "category": "Certificate",
       "asset": "vpn.acme-demo.test:443",
       "title": "TLS certificate expires within 14 days",
-      "detail": "Expires 2026-12-13 (8 days).",
+      "detail": "Expires 2027-01-01 (8 days).",
       "recommendation": "Renew now and automate renewal.",
       "evidence": "CN=vpn.acme-demo.test",
       "refs": [],
@@ -1190,12 +1326,14 @@
       "epss": null,
       "csf": "PR.DS-02, PR.PS-01",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 40,
       "priority": "P2",
       "sla_days": 30,
       "id": "EXP-D8A3BD2B",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1216,12 +1354,14 @@
       "epss": null,
       "csf": "PR.AA-05, PR.IR-01",
       "cis": "CIS 4.6, 12.3",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 40,
       "priority": "P2",
       "sla_days": 30,
       "id": "EXP-D03399A0",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1244,12 +1384,14 @@
       "epss": null,
       "csf": "PR.AA-03, PR.IR-01",
       "cis": "CIS 6.4, 12.7, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 40,
       "priority": "P2",
       "sla_days": 30,
       "id": "EXP-1B5D20A6",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1272,12 +1414,14 @@
       "epss": null,
       "csf": "PR.AA-03, PR.IR-01",
       "cis": "CIS 6.4, 12.7, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 40,
       "priority": "P2",
       "sla_days": 30,
       "id": "EXP-7DD6D706",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1300,12 +1444,42 @@
       "epss": null,
       "csf": "ID.RA-01, PR.PS-02",
       "cis": "CIS 7.7, 12.2",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 35,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-2541D5C6",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
+    },
+    {
+      "severity": "high",
+      "category": "OT / ICS Exposure",
+      "asset": "203.0.113.60:47808/udp (plant-hmi.acme-demo.test)",
+      "title": "BACnet (47808/udp) seen by Shodan",
+      "detail": "Building-automation protocol with no authentication. Observed by Shodan, needs validation. Live scan: UDP: not checked live.",
+      "recommendation": "Confirm whether BACnet is reachable from the internet; if so, firewall it or require VPN / allow-listed IPs.",
+      "evidence": "Shodan: 47808/udp Demo BACnet controller last seen 2026-12-23",
+      "refs": [],
+      "confidence": "third-party (Shodan)",
+      "group": "Shodan: BACnet",
+      "validated": false,
+      "svc_key": "203.0.113.60:47808/udp",
+      "asset_class": "OT/ICS",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.IR-01, ID.AM-03",
+      "cis": "CIS 12.2, 13.4",
+      "source": "shodan",
+      "discovered_by": "shodan",
+      "priority_score": 35,
+      "priority": "P3",
+      "sla_days": 90,
+      "id": "EXP-82C82FBE",
+      "status": "new",
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1330,12 +1504,14 @@
       "epss": null,
       "csf": "ID.RA-01, PR.PS-02",
       "cis": "CIS 7.1, 7.4, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 35,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-963997F2",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1356,12 +1532,14 @@
       "epss": null,
       "csf": "ID.AM-08, PR.PS-02",
       "cis": "CIS 2.2, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 30,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-C4DE1B2F",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1382,19 +1560,21 @@
       "epss": null,
       "csf": "PR.IR-01, ID.AM-03",
       "cis": "CIS 4.4, 12.2",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 30,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-AC75401B",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
       "category": "Certificate",
       "asset": "dev.acme-demo.test:443",
       "title": "TLS certificate expired",
-      "detail": "Expired 13 days ago (2026-11-22).",
+      "detail": "Expired 13 days ago (2026-12-11).",
       "recommendation": "Renew the certificate and automate renewal (ACME).",
       "evidence": "CN=dev.acme-demo.test",
       "refs": [],
@@ -1408,12 +1588,14 @@
       "epss": null,
       "csf": "PR.DS-02, PR.PS-01",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 25,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-9DD2A1F8",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1434,12 +1616,14 @@
       "epss": null,
       "csf": "ID.AM-08, PR.PS-02",
       "cis": "CIS 2.2, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 25,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-FDE4BC53",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1460,12 +1644,14 @@
       "epss": null,
       "csf": "PR.DS-02, PR.PS-01",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 25,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-0EEDEAF1",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1486,19 +1672,21 @@
       "epss": null,
       "csf": "PR.DS-02",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 25,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-A72543E3",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
       "category": "Certificate",
       "asset": "owa.acme-demo.test:443",
       "title": "TLS certificate expires within 30 days",
-      "detail": "Expires 2026-12-26 (21 days).",
+      "detail": "Expires 2027-01-14 (21 days).",
       "recommendation": "Schedule renewal.",
       "evidence": "CN=mail.acme-demo.test",
       "refs": [],
@@ -1512,12 +1700,14 @@
       "epss": null,
       "csf": "PR.DS-02, PR.PS-01",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 20,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-9AFFCEC9",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1538,12 +1728,14 @@
       "epss": null,
       "csf": "PR.DS-02, PR.PS-01",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 20,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-2C27B745",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1564,12 +1756,14 @@
       "epss": null,
       "csf": "PR.AA-05, PR.IR-01",
       "cis": "CIS 4.6, 12.3",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 18,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-E64D4DE5",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1590,12 +1784,14 @@
       "epss": null,
       "csf": "PR.AA-05, PR.IR-01",
       "cis": "CIS 4.6, 12.3",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 18,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-0BAA1D24",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -1616,12 +1812,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 18,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-9721521F",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -1642,12 +1840,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 18,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-FB755315",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -1668,12 +1868,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 18,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-FCEF1526",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -1694,12 +1896,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 18,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-C93458C1",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1720,12 +1924,14 @@
       "epss": null,
       "csf": "ID.AM-08, PR.PS-02",
       "cis": "CIS 2.2, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 15,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-AA71B309",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1750,12 +1956,14 @@
       "epss": null,
       "csf": "ID.RA-01, PR.PS-02",
       "cis": "CIS 7.1, 7.4, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 15,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-93480933",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "high",
@@ -1780,12 +1988,14 @@
       "epss": null,
       "csf": "ID.RA-01, PR.PS-02",
       "cis": "CIS 7.1, 7.4, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 15,
       "priority": "P3",
       "sla_days": 90,
       "id": "EXP-A07DC474",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -1806,12 +2016,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 13,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-17A6991D",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -1832,12 +2044,14 @@
       "epss": null,
       "csf": "PR.AA-03, PR.IR-01",
       "cis": "CIS 6.4, 12.7, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 13,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-F8FE01A1",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1858,12 +2072,14 @@
       "epss": null,
       "csf": "PR.DS-02, PR.PS-01",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 10,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-94AEF30B",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1884,12 +2100,14 @@
       "epss": null,
       "csf": "PR.DS-02, PR.PS-01",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 10,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-E6F27132",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1910,12 +2128,14 @@
       "epss": null,
       "csf": "PR.DS-02, PR.PS-01",
       "cis": "CIS 3.10",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 10,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-FBA7D760",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1938,12 +2158,14 @@
       "epss": null,
       "csf": "PR.PS-01, PR.DS-02",
       "cis": "CIS 9.5",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 10,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-CEC9B7BA",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -1964,12 +2186,42 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 10,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-085B51CC",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
+    },
+    {
+      "severity": "low",
+      "category": "Exposed Service",
+      "asset": "203.0.113.20:500/udp (vpn.acme-demo.test)",
+      "title": "IKE / IPsec VPN (500/udp) seen by Shodan",
+      "detail": "VPN endpoint; keep the edge device on current firmware. Observed by Shodan, needs validation. Live scan: UDP: not checked live.",
+      "recommendation": "Confirm whether IKE / IPsec VPN is reachable from the internet; if so, firewall it or require VPN / allow-listed IPs.",
+      "evidence": "Shodan: 500/udp ike last seen 2026-12-23",
+      "refs": [],
+      "confidence": "third-party (Shodan)",
+      "group": "Shodan: IKE / IPsec VPN",
+      "validated": false,
+      "svc_key": "203.0.113.20:500/udp",
+      "asset_class": "Edge / remote access",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "PR.IR-01, ID.AM-03",
+      "cis": "CIS 4.4, 12.2",
+      "source": "shodan",
+      "discovered_by": "shodan",
+      "priority_score": 8,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-C4DA5D2E",
+      "status": "new",
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -1990,12 +2242,14 @@
       "epss": null,
       "csf": "ID.AM-01, ID.AM-03",
       "cis": "CIS 1.1, 12.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 3,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-D2C6D7DA",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -2016,12 +2270,14 @@
       "epss": null,
       "csf": "PR.PS-01, PR.DS-02",
       "cis": "CIS 9.5",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 3,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-17F5A696",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -2042,12 +2298,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 3,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-BC2F93E8",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -2068,12 +2326,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 3,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-28A3D5A3",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -2094,12 +2354,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 3,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-47D457A8",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -2120,12 +2382,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 3,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-618C1C9E",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "low",
@@ -2146,12 +2410,14 @@
       "epss": null,
       "csf": "PR.PS-01",
       "cis": "CIS 4.1, 16.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 3,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-945443C4",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -2172,12 +2438,14 @@
       "epss": null,
       "csf": "ID.AM-08, PR.PS-02",
       "cis": "CIS 2.2, 7.7",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 0,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-4E8BC699",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "medium",
@@ -2198,12 +2466,70 @@
       "epss": null,
       "csf": "ID.AM-03, PR.PS-01",
       "cis": "CIS 1.1, 4.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 0,
       "priority": "P4",
       "sla_days": 180,
       "id": "EXP-DC594C15",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
+    },
+    {
+      "severity": "low",
+      "category": "Asset Hygiene",
+      "asset": "acme-industrial.test",
+      "title": "Domain likely owned by the organization but not in scan scope",
+      "detail": "Unmonitored domains are a common source of forgotten, unpatched sites and subdomain takeovers.",
+      "recommendation": "Confirm ownership; add it to the domains list for the next run (see related_domains.txt) or retire it.",
+      "evidence": "m365-tenant: same Microsoft 365 tenant as acme-demo.test (acmedemo); shared-cert: on the same certificate as acme-demo.test names (CT log)",
+      "refs": [],
+      "confidence": "high",
+      "group": "Out-of-scope related domain",
+      "validated": false,
+      "svc_key": "acme-industrial.test",
+      "asset_class": "DNS / email",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-01, ID.AM-03",
+      "cis": "CIS 1.1, 12.1",
+      "source": "live",
+      "discovered_by": "live",
+      "priority_score": 0,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-0C78F82A",
+      "status": "new",
+      "first_seen": "2026-12-23"
+    },
+    {
+      "severity": "low",
+      "category": "Asset Hygiene",
+      "asset": "acmeparts.test",
+      "title": "Domain likely owned by the organization but not in scan scope",
+      "detail": "Unmonitored domains are a common source of forgotten, unpatched sites and subdomain takeovers.",
+      "recommendation": "Confirm ownership; add it to the domains list for the next run (see related_domains.txt) or retire it.",
+      "evidence": "cname-target: shop.acme-demo.test -> store.acmeparts.test; served-cert-san: SAN on the certificate served by files.acme-demo.test:443",
+      "refs": [],
+      "confidence": "high",
+      "group": "Out-of-scope related domain",
+      "validated": false,
+      "svc_key": "acmeparts.test",
+      "asset_class": "DNS / email",
+      "cves": [],
+      "kev": false,
+      "epss": null,
+      "csf": "ID.AM-01, ID.AM-03",
+      "cis": "CIS 1.1, 12.1",
+      "source": "live",
+      "discovered_by": "live",
+      "priority_score": 0,
+      "priority": "P4",
+      "sla_days": 180,
+      "id": "EXP-D9C725F5",
+      "status": "new",
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "info",
@@ -2224,12 +2550,14 @@
       "epss": null,
       "csf": "ID.AM-01, ID.AM-03",
       "cis": "CIS 1.1, 12.1",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 0,
       "priority": "P4",
       "sla_days": null,
       "id": "EXP-1E586E10",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     },
     {
       "severity": "info",
@@ -2250,12 +2578,14 @@
       "epss": null,
       "csf": "PR.PS-01, PR.DS-02",
       "cis": "CIS 9.5",
+      "source": "live",
+      "discovered_by": "live",
       "priority_score": 0,
       "priority": "P4",
       "sla_days": null,
       "id": "EXP-63BC6220",
       "status": "new",
-      "first_seen": "2026-12-04"
+      "first_seen": "2026-12-23"
     }
   ],
   "services": [
@@ -2274,7 +2604,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.10",
@@ -2295,7 +2626,8 @@
       ],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.20",
@@ -2311,7 +2643,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.20",
@@ -2329,7 +2662,8 @@
       ],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.21",
@@ -2345,7 +2679,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.21",
@@ -2365,7 +2700,8 @@
       ],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.30",
@@ -2382,7 +2718,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.30",
@@ -2403,7 +2740,8 @@
       ],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.40",
@@ -2421,7 +2759,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.40",
@@ -2443,7 +2782,8 @@
       ],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.41",
@@ -2463,7 +2803,8 @@
       ],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.42",
@@ -2481,7 +2822,8 @@
       ],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.42",
@@ -2497,7 +2839,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.50",
@@ -2515,7 +2858,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.51",
@@ -2531,7 +2875,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.51",
@@ -2547,7 +2892,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.60",
@@ -2563,7 +2909,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.55",
@@ -2581,7 +2928,8 @@
       ],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "203.0.113.60",
@@ -2597,7 +2945,8 @@
       "titles": [],
       "shared": false,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     },
     {
       "ip": "198.51.100.5",
@@ -2615,7 +2964,8 @@
       ],
       "shared": true,
       "cdn": "",
-      "tarpit": false
+      "tarpit": false,
+      "via": ""
     }
   ],
   "hosts": [
@@ -2869,6 +3219,51 @@
       ],
       "dangling": [],
       "m365": "Federated -> sts.acme-demo.test"
+    }
+  ],
+  "related": [
+    {
+      "domain": "acme-industrial.test",
+      "score": 7,
+      "confidence": "high",
+      "resolves": true,
+      "brand_match": true,
+      "sources": [
+        "m365-tenant",
+        "shared-cert"
+      ],
+      "evidence": [
+        "m365-tenant: same Microsoft 365 tenant as acme-demo.test (acmedemo)",
+        "shared-cert: on the same certificate as acme-demo.test names (CT log)"
+      ]
+    },
+    {
+      "domain": "acmeparts.test",
+      "score": 4,
+      "confidence": "high",
+      "resolves": true,
+      "brand_match": true,
+      "sources": [
+        "cname-target",
+        "served-cert-san"
+      ],
+      "evidence": [
+        "cname-target: shop.acme-demo.test -> store.acmeparts.test",
+        "served-cert-san: SAN on the certificate served by files.acme-demo.test:443"
+      ]
+    },
+    {
+      "domain": "acme-demo.example",
+      "score": 1,
+      "confidence": "low",
+      "resolves": false,
+      "brand_match": true,
+      "sources": [
+        "tld-variant"
+      ],
+      "evidence": [
+        "tld-variant: same brand name on another TLD (registered)"
+      ]
     }
   ],
   "errors": [

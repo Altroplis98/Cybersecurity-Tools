@@ -1,0 +1,4 @@
+﻿ip,port,transport,service,product,last_seen,cve_count,live_scan,org,source
+203.0.113.20,500,udp,ike,,2026-12-23,0,UDP: not checked live,Example ISP,shodan
+203.0.113.60,8081,tcp,http,,2026-01-15,0,not scanned,Example ISP,shodan
+203.0.113.60,47808,udp,bacnet,Demo BACnet controller,2026-12-23,0,UDP: not checked live,Example ISP,shodan
