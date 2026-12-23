@@ -30,7 +30,7 @@ Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOO
 
 | Tool | Side | What it does | Version | Status |
 |---|---|---|---|---|
-| [**Exposure Mapper**](exposure_mapper/) | 🔴 Red + 🔵 Blue | Maps an organization's internet-facing attack surface (subdomains, related domains the org owns, open services, edge/VPN appliances, OT/ICS, TLS, DNS and email posture). Checks it against CVE, CISA KEV and EPSS, and produces a prioritized, ticket-ready HTML dashboard plus CSV/JSON exports. | v1.2.0 | ✅ Stable |
+| [**Exposure Mapper**](exposure_mapper/) | 🔴 Red + 🔵 Blue | Maps an organization's internet-facing attack surface (subdomains, related domains the org owns, open services, edge/VPN appliances, OT/ICS, TLS, DNS and email posture). Checks it against CVE, CISA KEV and EPSS, and produces a prioritized, ticket-ready HTML dashboard plus CSV/JSON exports. Optional Shodan enrichment. | v1.3.0 | ✅ Stable |
 | [**AutoRecon Lite**](autorecon_lite/) | 🔴 Red | Staged recon and enumeration for HTB/CPTS labs. Runs a full-port nmap scan, then per-service modules (SMB, LDAP, Kerberos, WinRM, DNS AXFR, HTTP vhosts, NFS, SNMP…), flags likely Domain Controllers, looks up exploits with searchsploit, and writes an HTML report. | v2 | ✅ Stable |
 | [**NetMap Local**](netmap_local/) | 🔴 Red + 🔵 Blue | Reads a host's interfaces, routing table and ARP cache to find which internal networks it can actually reach. Flags routes to other segments (pivot targets / segmentation gaps) and writes a de-duplicated `ranges.txt` ready for a ping sweep. Read-only, no traffic. | v1 | ✅ Stable |
 | [**segscout**](segscout/) | 🔴 Red + 🔵 Blue | Finds live hosts across internal ranges (all of RFC 1918 by default) with TCP connect probes, no root needed. Segment mode tests which zones are reachable from where you stand against an allow/deny/only-these-ports policy, and merges runs from several VLANs into one source-to-zone matrix. Includes a bash-only version for pivot hosts. | v0.1 | 🧪 New |
@@ -48,7 +48,7 @@ Re-run it any time to update to the latest version. Overrides: `TOOLS_DIR`, `TOO
 External attack-surface mapping from two angles:
 
 - **🔴 Red team:** recon like an attacker would do it. Certificate Transparency, DNS brute force, cert-SAN/PTR pivots, subdomain takeover, exposed `.git`/`.env`, edge-appliance and ransomware-favored app fingerprinting.
-- **🔵 Blue team:** exposure management. P1–P4 risk priority with SLAs (any KEV is P1), stable finding IDs for ticketing, baseline diffing between runs, and NIST CSF 2.0 and CIS v8 mapping.
+- **🔵 Blue team:** exposure management. P1–P4 risk priority with SLAs (any live-scan KEV match is P1), stable finding IDs for ticketing, baseline diffing between runs, and NIST CSF 2.0 and CIS v8 mapping.
 
 ```bash
 pip install dnspython cryptography          # recommended
@@ -99,6 +99,7 @@ Cybersecurity-Tools/
     ├── README.md              # usage, checks, prioritization
     ├── REVIEWS.md             # red team / manager / QA review record
     ├── V2_ROADMAP.md          # planned Shodan/Censys + discovery work
+    ├── tests/                 # offline Shodan tests (no key needed)
     ├── agents/                # Claude Code reviewer subagents used to harden the tool
     └── sample_report/         # demo output (fictional data, RFC 5737 IPs)
 ```
