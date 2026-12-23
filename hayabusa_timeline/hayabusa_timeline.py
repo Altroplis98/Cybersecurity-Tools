@@ -10,8 +10,9 @@ live logs of the machine it runs on.
   hayabusa_timeline --live                      # Windows only, run as Administrator
   hayabusa_timeline update-rules                # refresh the Sigma rules
   hayabusa_timeline status                      # what's installed / latest available
+  hayabusa_timeline dashboard timeline.csv      # interactive dashboard from an existing timeline
 
-Every run writes a case folder: timeline.csv (or .jsonl), report.html, logon summary,
+Every run writes a case folder: dashboard.html (interactive), timeline.csv (or .jsonl), report.html, logon summary,
 event-ID metrics, the console log, manifest.json and SHA-256 hashes of inputs and outputs.
 All timestamps are UTC.
 
@@ -19,10 +20,13 @@ Part of Cybersecurity-Tools (Altroplis98). Authorized use only: run it on system
 evidence you are permitted to examine. Hayabusa is (c) Yamato Security, AGPL-3.0.
 """
 import argparse
+import base64
 import csv
 import datetime as dt
 import getpass
+import gzip
 import hashlib
+import html
 import io
 import json
 import os
@@ -35,11 +39,12 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+import webbrowser
 import zipfile
 from collections import Counter
 from pathlib import Path
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 REPO = "Yamato-Security/hayabusa"
 API = "https://api.github.com/repos/" + REPO
 UA = "hayabusa_timeline/" + TOOL_VERSION + " (+https://github.com/Altroplis98/Cybersecurity-Tools)"
@@ -332,6 +337,159 @@ def summarize_csv(path):
         return None, None
     return levels, titles
 
+# --------------------------------------------------------------------------- #
+# Interactive dashboard (one self-contained, offline HTML file)
+# --------------------------------------------------------------------------- #
+LEVEL_IX = {"emer": 0, "emergency": 0, "crit": 0, "critical": 0, "high": 1, "med": 2, "medium": 2, "low": 3,
+            "info": 4, "informational": 4}
+TACTICS = {"Recon": "Reconnaissance", "ResDev": "Resource Development", "InitAccess": "Initial Access", "Exec": "Execution",
+           "Persis": "Persistence", "PrivEsc": "Privilege Escalation", "Stealth": "Stealth", "Evas": "Defense Evasion",
+           "DefImpair": "Defense Impairment", "CredAccess": "Credential Access", "Disc": "Discovery",
+           "LatMov": "Lateral Movement", "Collect": "Collection", "C2": "Command and Control", "Exfil": "Exfiltration",
+           "Impact": "Impact"}
+SEP = " \u00a6 "
+
+def parse_time(text):
+    """Hayabusa timestamp -> epoch milliseconds (UTC), or None."""
+    m = re.match(r"^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)(?:\.(\d+))?\s*(Z|[+-]\d\d:?\d\d)?$", (text or "").strip())
+    if not m:
+        return None
+    try:
+        base = dt.datetime(*(int(x) for x in m.groups()[:6]), tzinfo=dt.timezone.utc)
+    except ValueError:
+        return None
+    ms = int((base - dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)).total_seconds()) * 1000 + int((m.group(7) or "0")[:3].ljust(3, "0"))
+    z = m.group(8)
+    if z and z != "Z":
+        ms -= (1 if z[0] == "+" else -1) * (int(z[1:3]) * 60 + int(z[-2:])) * 60000
+    return ms
+
+def _text(v):
+    if v is None:
+        return ""
+    if isinstance(v, dict):
+        return SEP.join("%s: %s" % (k, _text(x)) for k, x in v.items())
+    if isinstance(v, list):
+        return SEP.join(_text(x) for x in v)
+    return str(v)
+
+def read_timeline(path):
+    """Yield one dict per detection from a Hayabusa CSV, JSON Lines or JSON timeline."""
+    if path.suffix.lower() in (".jsonl", ".json"):
+        with open(path, encoding="utf-8-sig", errors="replace") as fh:
+            text = fh.read()
+        dec, pos = json.JSONDecoder(), 0
+        while True:  # handles JSON Lines, an array, and Hayabusa's concatenated objects
+            while pos < len(text) and text[pos] in " \t\r\n,[]":
+                pos += 1
+            if pos >= len(text):
+                return
+            try:
+                obj, pos = dec.raw_decode(text, pos)
+            except ValueError:
+                nl = text.find("\n", pos)
+                yield None
+                if nl < 0:
+                    return
+                pos = nl + 1
+                continue
+            yield obj if isinstance(obj, dict) else None
+    else:
+        csv.field_size_limit(2 ** 31 - 1)
+        with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
+            rd = csv.DictReader(fh)
+            if not {"Timestamp", "RuleTitle", "Level"} <= set(rd.fieldnames or []):
+                die("%s doesn't look like a Hayabusa timeline (needs Timestamp, RuleTitle and Level columns)." % path)
+            for row in rd:
+                yield row
+
+def build_dashboard(timeline, out_html, label, hayabusa="", max_rows=300000):
+    """Write a self-contained interactive HTML dashboard. Returns the number of detections in it."""
+    here = Path(__file__).resolve().parent
+    try:
+        template = (here / "dashboard_template.html").read_text(encoding="utf-8")
+        script = (here / "dashboard.js").read_text(encoding="utf-8")
+    except OSError as e:
+        die("Dashboard files are missing next to hayabusa_timeline.py (%s). Re-clone the repo." % e)
+    ix = {k: {} for k in ("host", "rule", "chan", "tac", "tags", "file")}
+    rid = []
+    def intern(kind, value):
+        d = ix[kind]
+        return d.setdefault(value, len(d))
+    rows, bad, untimed, unknown, has_tactics, seen = [], 0, 0, 0, False, Counter()
+    for r in read_timeline(timeline):
+        if not r or not r.get("RuleTitle"):
+            bad += 1
+            continue
+        t = parse_time(_text(r.get("Timestamp")))
+        untimed += t is None
+        lvl = LEVEL_IX.get(_text(r.get("Level")).strip().lower())
+        if lvl is None:
+            unknown += 1
+            lvl = 4
+        has_tactics |= "MitreTactics" in r
+        tac = r.get("MitreTactics")
+        tac = tac if isinstance(tac, list) else re.split(r"\s*\u00a6\s*", _text(tac))
+        rule_id = _text(r.get("RuleID"))
+        rule = intern("rule", (_text(r["RuleTitle"]), rule_id))
+        details, extra = _text(r.get("Details", r.get("AllFieldInfo"))), _text(r.get("ExtraFieldInfo"))
+        host, chan, rec = _text(r.get("Computer")), _text(r.get("Channel")), _text(r.get("RecordID"))
+        key = hashlib.sha1("|".join((str(t), host, chan, rec, rule_id, _text(r["RuleTitle"]), details)).encode("utf-8", "replace")).hexdigest()[:14]
+        seen[key] += 1
+        if seen[key] > 1:
+            key += "#%d" % seen[key]
+        rows.append((t, lvl, intern("host", host), rule, intern("chan", chan), _text(r.get("EventID")), rec,
+                     intern("tac", "|".join(TACTICS.get(x, x) for x in tac if x and x != "-")), intern("tags", _text(r.get("MitreTags"))),
+                     intern("file", _text(r.get("EvtxFile"))), details, extra, key))
+    warnings = []
+    total = len(rows)
+    if total > max_rows:
+        rows.sort(key=lambda x: x[1])
+        rows = rows[:max_rows]
+        warnings.append("Showing %s of %s detections: the lowest levels were left out to keep this page fast. "
+                        "The timeline file has all of them; use --dashboard-max to raise the limit." % (format(max_rows, ","), format(total, ",")))
+    if bad:
+        warnings.append("%d record(s) could not be read and are not shown." % bad)
+    if untimed:
+        warnings.append("%d detection(s) have no readable time, so they are not on the charts." % untimed)
+    if unknown:
+        warnings.append("%d detection(s) have an unknown level and are shown as info." % unknown)
+    rows.sort(key=lambda x: (x[0] is None, x[0] or 0))
+    names = "tlhrcvnagfdek"
+    cols = {n: list(c) for n, c in zip(names, zip(*rows))} if rows else {n: [] for n in names}
+    dic = {k: list(v) for k, v in ix.items() if k != "rule"}
+    dic["rule"], dic["rid"] = [x[0] for x in ix["rule"]], [x[1] for x in ix["rule"]]
+    meta = {"label": label, "hayabusa": hayabusa, "case_id": sha256_file(timeline)[:16], "warnings": warnings, "has_tactics": has_tactics}
+    raw = json.dumps({"meta": meta, "dict": dic, "cols": cols}, separators=(",", ":")).encode("utf-8", "replace")
+    data = base64.b64encode(gzip.compress(raw, 6)).decode("ascii")
+    page_hash = "sha256-" + base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+    page = template.replace("__TITLE__", html.escape("Hayabusa: " + label)).replace("__SCRIPT_HASH__", page_hash)
+    head, rest = page.split("__DATA__")
+    mid, tail = rest.split("__SCRIPT__")
+    with open(out_html, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(head + data + mid + script + tail)
+    return len(rows)
+
+def open_in_browser(path):
+    try:
+        if not webbrowser.open(Path(path).resolve().as_uri()):
+            raise OSError("no browser found")
+    except (OSError, webbrowser.Error) as e:
+        warn("Could not open the dashboard automatically (%s). Open this file yourself: %s" % (e, path))
+
+def cmd_dashboard(args):
+    src = Path(args.timeline).expanduser().resolve()
+    if src.is_dir():
+        src = next((src / n for n in ("timeline.csv", "timeline.jsonl") if (src / n).is_file()), src / "timeline.csv")
+    if not src.is_file():
+        die("Timeline not found: %s" % src)
+    out = Path(args.out).expanduser() if args.out else src.with_name("dashboard.html")
+    n = build_dashboard(src, out, args.title or src.parent.name or src.stem, max_rows=args.dashboard_max)
+    ok("Dashboard: %s (%s detections)" % (out, format(n, ",")))
+    if args.open:
+        open_in_browser(out)
+    return 0
+
 def cmd_run(args):
     if args.live and not IS_WINDOWS:
         die("--live reads C:\\Windows\\System32\\winevt\\Logs, so it only works on Windows. "
@@ -403,8 +561,7 @@ def cmd_run(args):
         tl += ["-H", str(report)]
     if args.min_level:
         tl += ["-m", args.min_level]
-    if args.profile:
-        tl += ["-p", args.profile]
+    tl += ["-p", args.profile or "verbose"]  # verbose = standard plus ATT&CK tactics/techniques and the source log file
     if args.sort and has_flag(sub_help, "-s"):
         tl.append("-s")
     tl += args.extra
@@ -431,6 +588,14 @@ def cmd_run(args):
             em += [f for f in ("-U", "-q", "-C") if has_flag(em_help, f)]
             exit_codes[em_sub] = run_hayabusa(cur, em, log)
     finished = utcnow()
+
+    dash = out / "dashboard.html"
+    if timeline.is_file() and not args.no_dashboard:
+        info("Building the interactive dashboard")
+        try:
+            build_dashboard(timeline, dash, label, hver, args.dashboard_max)
+        except (OSError, ValueError, MemoryError, csv.Error) as e:
+            warn("Dashboard could not be built (%s: %s). The timeline itself is fine." % (e.__class__.__name__, e))
 
     # Hash inputs after (prove the scan didn't change them)
     changed = []
@@ -489,8 +654,12 @@ def cmd_run(args):
         ok("Timeline: %s" % timeline)
     else:
         warn("No timeline file was written. See %s" % log_path)
+    if dash.is_file():
+        ok("Dashboard: %s" % dash)
+        if args.open:
+            open_in_browser(dash)
     if report.is_file():
-        ok("Report:   %s" % report)
+        ok("Hayabusa's summary: %s" % report)
     ok("Case folder: %s (manifest.json + hashes.csv)" % out)
 
     if not timeline.is_file():
@@ -572,14 +741,25 @@ def build_parser():
         "--no-install", action="store_true", help=argparse.SUPPRESS)
     sp.add_parser("status", parents=[common], help="Show installed and latest versions")
 
-    pr = sp.add_parser("run", parents=[common], help="Scan logs (default when -f/-d/--live is given)")
+    dashopt = argparse.ArgumentParser(add_help=False)
+    dashopt.add_argument("--open", action="store_true", help="Open the dashboard in your browser when done")
+    dashopt.add_argument("--dashboard-max", type=int, default=300000, metavar="N",
+                         help="Most detections to put in the dashboard, highest levels first (default: 300000)")
+
+    pd = sp.add_parser("dashboard", parents=[dashopt], help="Build the interactive dashboard from an existing timeline")
+    pd.add_argument("timeline", help="Hayabusa timeline (.csv, .jsonl, .json) or a case folder")
+    pd.add_argument("-o", "--out", help="Output file (default: dashboard.html next to the timeline)")
+    pd.add_argument("--title", help="Title shown in the dashboard (default: the folder name)")
+
+    pr = sp.add_parser("run", parents=[common, dashopt], help="Scan logs (default when -f/-d/--live is given)")
     src = pr.add_mutually_exclusive_group(required=True)
     src.add_argument("-f", "--file", help="One .evtx file")
     src.add_argument("-d", "--directory", help="Folder of .evtx files (recursive)")
     src.add_argument("--live", action="store_true", help="This machine's live logs (Windows, admin)")
     pr.add_argument("-o", "--out", help="Case folder (default: ~/hayabusa_results/<input>_<UTC>)")
     pr.add_argument("-m", "--min-level", choices=LEVELS, help="Minimum rule level to report (default: all)")
-    pr.add_argument("-p", "--profile", help="Hayabusa output profile (e.g. standard, verbose, all-field-info)")
+    pr.add_argument("-p", "--profile", help="Hayabusa output profile (default: verbose, which adds ATT&CK fields)")
+    pr.add_argument("--no-dashboard", action="store_true", help="Don't write dashboard.html")
     pr.add_argument("-t", "--output-type", choices=["csv", "jsonl"], default="csv", help="Timeline format")
     pr.add_argument("--sort", action="store_true", help="Sort the timeline (uses more memory)")
     pr.add_argument("--quick", action="store_true", help="Timeline only: skip logon summary and EID metrics")
@@ -611,6 +791,8 @@ def main(argv=None):
             return cmd_update_rules(args)
         if args.command == "status":
             return cmd_status(args)
+        if args.command == "dashboard":
+            return cmd_dashboard(args)
         return cmd_run(args)
     except KeyboardInterrupt:
         die("Interrupted", 130)
