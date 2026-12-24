@@ -81,7 +81,7 @@ function render(){compute();const list=!!COLS[S.tab];for(const i of['side','hist
 let tm;$('q').oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=$('q').value;update();},160);};
 $('bhelp').onclick=()=>$('help').showModal();
 function levels(){$('lvls').replaceChildren(...LV.map((n,i)=>el('button',{class:'lv'+(S.lv[i]?' on':''),'aria-pressed':String(S.lv[i]),title:'Show or hide '+n,on:{click(){S.lv[i]=!S.lv[i];update();}}},el('i',{bg:LVC[i]}),`${n} ${fmt(lvCount[i])}`)));}
-function addPill(f,v,neg){v=String(v);S.pills=S.pills.filter(p=>pillKey(p)!==f+'\u0000'+v);S.pills.push({f,v,neg:!!neg});update();}
+function addPill(f,v,neg){setFull(false);v=String(v);S.pills=S.pills.filter(p=>pillKey(p)!==f+'\u0000'+v);S.pills.push({f,v,neg:!!neg});update();}
 const setRange=(a,b)=>{S.zoom.push([S.from,S.to]);S.from=a;S.to=b;update();};
 const reset=()=>{S.pills=[];S.q='';$('q').value='';S.from=S.to=null;S.zoom=[];S.lv=[true,true,true,true];};
 function pills(){const k=[];S.pills.forEach((p,n)=>k.push(el('span',{class:'pill'+(p.neg?' neg':''),title:(p.neg?'Excluding ':'Only ')+p.f+': '+p.v},el('span',null,(p.neg?'not ':'')+p.f+': '+p.v),el('button',{'aria-label':'Remove filter',on:{click(){S.pills.splice(n,1);update();}}},'×'))));
@@ -120,7 +120,9 @@ function hist(){const s=$('hsvg'),W=s.clientWidth||800,HT=112,Lf=40,Rt=8,T=12,Bm
 $('zback').onclick=()=>{[S.from,S.to]=S.zoom.pop();update();};$('zall').onclick=()=>{S.zoom=[];S.from=S.to=null;update();};
 
 // ---- views ----
-const go=(tab,f)=>{if(f)f();S.tab=tab;if(P)P.scrollTop=0;update();};
+const isFull=()=>$('view').classList.contains('wide');
+function setFull(on){$('view').classList.toggle('wide',on);const b=$('bfull');if(b)b.textContent=on?'Exit full screen':'Full screen';}
+const go=(tab,f)=>{setFull(false);if(f)f();S.tab=tab;if(P)P.scrollTop=0;update();};
 function tabs(){$('tabs').replaceChildren(...TABS.map(([k,n],i)=>(byKind[k]&&!byKind[k].length)?null:el('button',{class:S.tab===k?'on':'','aria-pressed':String(S.tab===k),on:{click(){if(S.tab!==k)go(k);}}},n+(counts[i]!=null?` (${fmt(counts[i])})`:''))).filter(Boolean));}
 function view(){noTip();const v=$('view');S.tab==='answers'?vAnswers(v):S.tab==='marks'?vMarks(v):vList(v);}
 const side=v=>{if(S.sel)v.append(detail(S.sel));else v.classList.remove('wide');};
@@ -137,8 +139,10 @@ function vList(v){const keep=P&&P.isConnected&&P.dataset.tab===S.tab?P.scrollTop
  P.draw=draw;P.addEventListener('scroll',()=>requestAnimationFrame(draw));P.scrollTop=keep;draw();P.onkeydown=keys;}
 const tag=l=>el('span',{class:'tag'},el('i',{class:'dot',bg:LVC[l]}),LV[l]);
 function pick(r){S.sel=r;const v=$('view'),o=$('det');if(o)o.remove();if(r)v.append(detail(r));else v.classList.remove('wide');if(P&&P.isConnected&&P.draw)P.draw();}
-function keys(e){const k=e.key;if(k==='Escape')return pick(null);if(k==='m'||k==='M'){if(S.sel)setMark(S.sel,markOf(S.sel)?null:'suspicious');return;}
+function keys(e){const k=e.key;if(k==='m'||k==='M'){if(S.sel)setMark(S.sel,markOf(S.sel)?null:'suspicious');return;}
  if(k!=='ArrowDown'&&k!=='ArrowUp'||!rows.length)return;e.preventDefault();let n=rows.indexOf(S.sel);n=n<0?0:Math.min(rows.length-1,Math.max(0,n+(k==='ArrowDown'?1:-1)));const y=n*RH+30;if(y<P.scrollTop+34)P.scrollTop=y-34;else if(y+RH>P.scrollTop+P.clientHeight)P.scrollTop=y+RH-P.clientHeight;pick(rows[n]);}
+addEventListener('keydown',e=>{if(!S.sel||$('help').open||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA)$/.test(e.target.tagName))return;
+ if(e.key==='Escape')isFull()?setFull(false):pick(null);else if(e.key==='f'||e.key==='F')setFull(!isFull());});
 addEventListener('resize',()=>{if(COLS[S.tab]){hist();if(P)P.draw();}});
 function setMark(r,v){const k=key(r);if(!v)delete marks[k];else marks[k]={v,n:(marks[k]||{}).n||''};saveMarks();update();}
 async function copy(t,b){let ok=true;try{await navigator.clipboard.writeText(t);}catch(e){const a=el('textarea');a.value=t;document.body.append(a);a.select();try{ok=document.execCommand('copy');}catch(x){ok=false;}a.remove();}const o=b.textContent;b.textContent=ok?'Copied':'Copy failed';setTimeout(()=>b.textContent=o,1100);}
@@ -148,8 +152,8 @@ function detail(r){const m=markOf(r),f=r.f,cn=r.c!=null?byConn.get(r.c):null,flt
  const F=k=>L(f[k]).slice(0,60).map((v,i)=>el('div',{class:'kv'},el('div',{class:'mu'},i?'':LAB[k]||k),el('div',{class:'v mono'},k==='up'||k==='down'||k==='size'?`${sz(v)} (${fmt(v)} bytes)`:String(v)),el('div',{class:'a'},['gaps','whole','ran','up','down','size','seconds','sent'].includes(k)?null:[el('button',{title:'Only this value','aria-label':'Only this '+k,on:{click(){if(!COLS[S.tab])S.tab='all';addPill(k,v);}}},'+'),el('button',{title:'Exclude this value','aria-label':'Exclude this '+k,on:{click(){if(!COLS[S.tab])S.tab='all';addPill(k,v,true);}}},'−')],el('button',{title:'Copy',on:{click(e){copy(String(v),e.currentTarget);}}},'Copy'))));
  const note=el('textarea',{placeholder:'Your note, saved as you type','aria-label':'Note'});note.value=m?m.n:'';note.oninput=()=>{const k=key(r);if(!marks[k])marks[k]={v:'followup',n:''};marks[k].n=note.value;saveMarks();};note.onchange=()=>update();
  const jump=(label,tab,fn)=>el('button',{on:{click(){go(tab,()=>{reset();fn();});}}},label);
- const wide=el('button',{on:{click(){$('view').classList.toggle('wide');wide.textContent=$('view').classList.contains('wide')?'Smaller':'Bigger';}}},$('view').classList.contains('wide')?'Smaller':'Bigger');
- return el('aside',{id:'det','aria-label':'Details'},el('div',{class:'acts',style:'justify-content:space-between'},tag(r.l),el('span',null,wide,' ',el('button',{on:{click(){pick(null);}}},'Close'))),el('h2',null,r.s),el('div',{class:'mono mu'},`${ts(r.t)} UTC   +${rel(r.t)} s`),
+ const wide=el('button',{id:'bfull',title:'Shortcut: F',on:{click(){setFull(!isFull());}}},isFull()?'Exit full screen':'Full screen');
+ return el('aside',{id:'det','aria-label':'Details'},el('div',{class:'top'},tag(r.l),el('span',null,wide,' ',el('button',{on:{click(){pick(null);}}},'Close'))),el('h2',null,r.s),el('div',{class:'mono mu'},`${ts(r.t)} UTC   +${rel(r.t)} s`),
   r.w.length?[el('h3',null,'Why it stands out'),el('ul',{class:'why'},r.w.map(w=>el('li',null,w)))]:null,
   el('h3',null,'Look further'),el('div',{class:'acts'},f.pid!=null?jump('Everything by this program','all',()=>S.pills=[{f:'pid',v:String(f.pid)}]):null,r.k==='process'?jump('Programs it started','process',()=>S.pills=[{f:'ppid',v:String(f.pid)}]):null,
    f.server&&!Array.isArray(f.server)?jump('Everything with this server','all',()=>S.pills=[{f:'server',v:f.server}]):null,jump('The next 5 minutes','all',()=>{S.from=r.t;S.to=r.t+5*MIN;}),
