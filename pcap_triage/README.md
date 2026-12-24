@@ -1,4 +1,4 @@
-# pcap_triage (v1.0.0)
+# pcap_triage (v1.0.1)
 
 Turns a packet capture into one interactive, offline dashboard that answers the usual questions: who talked to whom, what was downloaded, and which program did it.
 
@@ -29,6 +29,7 @@ Start on **Quick answers**. Click any line to see the evidence behind it.
 
 - **Search:** `port:>1024`, `process:evil*`, `ip:10.0.0.6`, `-service:tls`. **Search help** has the full list. Filters apply to every tab.
 - **Chart:** drag across it to zoom into a period.
+- **Full screen:** press `F` or use the button at the top of the detail panel to read long command lines and contents. `Esc` goes back.
 - **+ sec** matches Wireshark's default Time column, and **Copy Wireshark filter** takes you to the same packets there.
 - **My timeline:** give rows a verdict and a note, then export them as CSV or Markdown.
 

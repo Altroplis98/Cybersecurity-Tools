@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import unquote_plus as unquote
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 WS_PEN = 32622                  # Wireshark Foundation: https://wiki.wireshark.org/Development/PcapngCustom
 KEEP = 8 * 1024 * 1024          # bytes kept per direction of a TCP connection
 KEEP_TOTAL = 768 * 1024 * 1024  # and in total

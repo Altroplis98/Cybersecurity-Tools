@@ -67,13 +67,14 @@ dialog{background:var(--sf);color:var(--tx);border:1px solid var(--ln);border-ra
 dialog code{background:var(--sf2);padding:1px 5px;border-radius:4px}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:30;padding:20px;text-align:center}
 @media(max-width:1000px){#side{display:none}#det{position:fixed;inset:60px 10px 10px;width:auto;z-index:10}}
-#view.wide #det{width:auto;flex:1}#view.wide .panel{display:none}
+#det .top{position:sticky;top:-10px;z-index:3;background:var(--sf);margin:-10px -12px 6px;padding:8px 12px;border-bottom:1px solid var(--ln);display:flex;gap:6px;align-items:center;justify-content:space-between}
+#view.wide #det{position:fixed;inset:0;width:auto;z-index:15;border:0;border-radius:0;padding:10px 24px}#view.wide #det .top{margin:-10px -24px 6px;padding:8px 24px}#view.wide .kv{grid-template-columns:140px minmax(0,1fr) auto}#view.wide .kv .v{max-height:none}
 #cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;padding:12px;align-items:start}
 .card{border:1px solid var(--ln);border-radius:8px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px}
 .card button.a{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--ln);border-radius:0;background:none;padding:7px 2px;overflow-wrap:anywhere}.card button.a:hover{background:var(--sf2)}
 .card p{margin:6px 0 0}
 #strm{border:1px solid var(--ln);border-radius:6px;padding:8px;max-height:520px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg)}
-#view.wide #strm{max-height:none}
+#view.wide #strm{max-height:calc(100vh - 130px)}
 #strm .c{color:var(--cl)}#strm .s{color:var(--sv)}#strm .d{display:block;color:var(--mu);margin-top:6px}#strm.hex{white-space:pre;overflow-wrap:normal}
 mark{background:var(--hl);color:inherit}mark.cur{outline:2px solid var(--ac)}
 ul.why{margin:4px 0;padding-left:18px}
@@ -94,7 +95,7 @@ ul.why{margin:4px 0;padding-left:18px}
 <p>Terms are combined with AND. Matching ignores case. A search applies to every tab.</p>
 <p><code>powershell</code> anywhere in a row<br><code>"user agent"</code> exact phrase<br><code>-mdns</code> exclude<br><code>server:10.0.0</code> field contains<br><code>name:*.example.com</code> wildcard, whole value<br><code>port:(4444,8080)</code> any of these<br><code>down:&gt;1000000</code> or <code>port:&lt;1024</code> compare numbers<br><code>-service:tls</code> exclude a field value</p>
 <p>Fields: <code>process pid ppid client server port name service proto state up down seconds frame file sha256 uri agent status user why level note verdict</code>, or any field shown in the detail panel. <code>ip:</code> matches either side of a connection.</p>
-<p>Drag across the chart to zoom into a period. In a list, <code>↑</code> <code>↓</code> move, <code>M</code> marks, <code>Esc</code> closes the detail panel.</p>
+<p>Drag across the chart to zoom into a period. In a list, <code>↑</code> <code>↓</code> move, <code>M</code> marks. <code>F</code> shows the detail panel full screen, and <code>Esc</code> leaves full screen or closes the panel.</p>
 <p>All times are UTC. <b>+ sec</b> is seconds since the first packet, the same as Wireshark's default Time column.</p><form method="dialog"><button>Close</button></form></dialog>
 <script type="application/octet-stream" id="data">__DATA__</script>
 <script>__SCRIPT__</script></body></html>
