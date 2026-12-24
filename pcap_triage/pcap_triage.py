@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import unquote_plus as unquote
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 WS_PEN = 32622                  # Wireshark Foundation: https://wiki.wireshark.org/Development/PcapngCustom
 KEEP = 8 * 1024 * 1024          # bytes kept per direction of a TCP connection
 KEEP_TOTAL = 768 * 1024 * 1024  # and in total
@@ -39,6 +39,42 @@ RISKY_EXT = (".exe", ".dll", ".scr", ".msi", ".ps1", ".bat", ".cmd", ".vbs", ".j
 RISKY_TYPE = ("Windows program", "Linux program", "Windows shortcut", "Script")
 DROP_DIRS = re.compile(r"\\(downloads|temp|tmp|appdata|public|programdata|desktop|\$recycle\.bin)\\|^/(tmp|var/tmp|dev/shm)/|/Downloads/", re.I)
 SHELL = re.compile(rb"Microsoft Windows \[Version|(?:^|\n|\r)(?:PS )?[A-Za-z]:\\[^\r\n<>|\"]{0,200}>|uid=\d+\([^)]+\) gid=|(?:^|\n)[\w.-]+@[\w.-]+:[^\r\n]{0,120}[#$] |/bin/(?:ba|z)?sh: |Windows PowerShell\r?\n")
+
+TECH = {"T1003": "OS Credential Dumping", "T1027": "Obfuscated Files or Information", "T1046": "Network Service Discovery", "T1048": "Exfiltration Over Alternative Protocol",
+        "T1048.003": "Exfiltration Over Unencrypted Protocol", "T1053.005": "Scheduled Task", "T1055": "Process Injection", "T1059": "Command and Scripting Interpreter",
+        "T1059.001": "PowerShell", "T1105": "Ingress Tool Transfer", "T1204.002": "Malicious File", "T1490": "Inhibit System Recovery", "T1543.003": "Windows Service",
+        "T1547.001": "Registry Run Keys", "T1560.001": "Archive via Utility", "T1564.003": "Hidden Window", "T1571": "Non-Standard Port"}
+# Command-line checks: points, what it means, technique, pattern
+CMD = [(pts, why, tech, re.compile(rx, re.I | re.S)) for pts, why, tech, rx in (
+    (50, "dumps passwords from memory or the registry", "T1003", r"comsvcs(\.dll)?\W.*minidump|sekurlsa::|procdump.*lsass|reg(\.exe)?\s+save\s+hklm\\(sam|security|system)"),
+    (50, "deletes backups or shadow copies", "T1490", r"vssadmin.*delete\s+shadows|shadowcopy.*delete|wbadmin.*delete|bcdedit.*recoveryenabled\s+no"),
+    (40, "uploads data", "T1048", r"\.Upload(Data|File|String|Values)(Async|TaskAsync)?\(|(Invoke-(WebRequest|RestMethod)|\b(iwr|irm)\b).*(-InFile|-Method\s+['\"]?(Post|Put))|\bcurl(\.exe)?\b.*\s((?-i:-T|-F)\s|--upload-file|--form|-d\s*@|--data(-binary)?\s+@)|\brclone(\.exe)?\s+(copy|sync|move)"),
+    (30, "downloads something", "T1105", r"\.Download(String|File|Data)(Async|TaskAsync)?\(|\b(iwr|wget|Invoke-WebRequest)\b.*-OutFile|certutil.*-urlcache|bitsadmin.*/transfer|\bcurl(\.exe)?\b.*\s(-o|-O|--output)\b|mshta(\.exe)?\s+['\"]?https?:|regsvr32.*/i:https?:"),
+    (30, "hides its real command with encoding", "T1027", r"(powershell|pwsh).*\s-e(nc?|c|nco\w*)?\s+['\"]?[A-Za-z0-9+/=]{20,}"),
+    (25, "scrambles or encodes data", "T1027", r"-bxor\b|FromBase64String|ToBase64String"),
+    (25, "packs files into a password-protected archive", "T1560.001", r"\b(rar|winrar)(\.exe)?['\"]?\s+a\b.*\s-h?p\S|\b7za?(\.exe)?['\"]?\s+a\b.*\s-p\S"),
+    (25, "creates a scheduled task", "T1053.005", r"schtasks.*/create|Register-ScheduledTask"),
+    (25, "sets itself to run at sign-in", "T1547.001", r"\\CurrentVersion\\Run(Once)?\b"),
+    (25, "creates a service", "T1543.003", r"\bsc(\.exe)?\s+(\\\\\S+\s+)?create\s|New-Service"),
+    (20, "runs text as code", "T1059.001", r"\biex\b|Invoke-Expression"),
+    (15, "hides its window or skips PowerShell's safety settings", "T1564.003", r"-w(in\w*)?\s+hid|-e(p|x\w*)\s+bypass"))]
+SYSTEM_EXES = {"explorer.exe", "svchost.exe", "notepad.exe", "rundll32.exe", "dllhost.exe", "spoolsv.exe", "lsass.exe", "winlogon.exe", "services.exe", "werfault.exe",
+               "runtimebroker.exe", "taskhostw.exe", "sihost.exe", "ctfmon.exe", "searchindexer.exe", "wmiprvse.exe", "conhost.exe", "smss.exe", "csrss.exe", "wininit.exe"}
+
+
+def read_command(p):
+    """Checks a command line. PowerShell's encoded commands are decoded first, so the real text is checked too."""
+    cmd, p["decoded"] = p["cmdline"], ""
+    m = re.search(r"(?:powershell|pwsh).*?\s-e(?:nc?|c|nco\w*)?\s+['\"]?([A-Za-z0-9+/=]{20,})", cmd, re.I | re.S)
+    if m:
+        try:
+            t = base64.b64decode(m.group(1) + "=" * (-len(m.group(1)) % 4)).decode("utf-16-le")
+            p["decoded"] = t if t and sum(x.isprintable() or x in "\r\n\t" for x in t) / len(t) > 0.9 else ""
+        except (ValueError, UnicodeDecodeError):
+            pass
+    p["cmd"] = [(pts, why, tech) for pts, why, tech, rx in CMD if rx.search(cmd) or rx.search(p["decoded"])]
+    names = re.findall(r"[A-Za-z]:\\[^'\"<>|*?\r\n]+?\.\w{1,5}(?=['\"\s,;)]|$)", cmd + "\n" + p["decoded"])
+    p["names"] = [n for n in dict.fromkeys(names) if n.lower() != p["path"].lower() and not n.lower().endswith((".exe", ".dll"))]
 
 
 def say(m):
@@ -843,7 +879,10 @@ class Analysis:
                 self.creds.append(dict(c=c, kind="Web form login", user=unquote(m.group(1)), secret=unquote(m.group(2)), host=host))
         if r and r["body"] and r["status"][:1] == "2":
             n, ty = file_name(q, r), file_type(r["body"])
-            risky = ty in RISKY_TYPE or n.lower().endswith(RISKY_EXT) and "javascript" not in w["ctype"]
+            # Web addresses can end in .dll or .exe without sending a program, so for those the content has to look like one
+            named = n.lower().endswith(RISKY_EXT) and "javascript" not in w["ctype"] and not (
+                ty == "Data" and n.lower().endswith((".exe", ".dll", ".com", ".scr", ".pif")) and not re.search("octet-stream|download|msdos", w["ctype"]))
+            risky = ty in RISKY_TYPE or named
             if risky or ty not in ("Data", "PNG image", "JPEG image", "GIF image", "gzip") or "attachment" in r["h"].get("content-disposition", "") \
                     or "octet-stream" in w["ctype"]:
                 w["file"] = dict(web=w, c=c, name=n or "(no name)", type=ty, size=len(r["body"]), risky=risky, whole=r["whole"], body=r["body"],
@@ -853,6 +892,8 @@ class Analysis:
 
     def downloads(self):
         """Link programs that ran to files that were downloaded in this capture."""
+        for p in self.cap.procs:
+            read_command(p)
         by = defaultdict(list)
         for f in self.files:
             if f["risky"]:
@@ -912,6 +953,8 @@ class Analysis:
                 c.why.append((45, "Made by %s (PID %d), which was started by %s (PID %d), a program downloaded in this capture" % (p["name"], p["pid"], p["from"]["name"], p["from"]["pid"])))
             elif p and DROP_DIRS.search(p["path"]) and not re.search(r"\\(Microsoft|Google|Mozilla|BraveSoftware|Discord|Slack|Zoom|Spotify)\\", p["path"]):
                 c.why.append((15, "The program runs from a folder malware often uses: %s" % p["path"]))
+            if p:
+                c.why += [(pts, "The program's command line " + why) for pts, why, _ in p["cmd"]]
             odd = c.proto == "tcp" and sp not in COMMON and c.service in ("unknown", "no data", "tls", "http")
             if odd:
                 c.why.append((20, "Unusual port: %d" % sp))
@@ -943,13 +986,16 @@ class Analysis:
             # Fetching a bad file doesn't make the browser a suspect, so leave those connections out
             own = [c for c in p["conns"] if not any(w.startswith("Delivered") for _, w in c.why)]
             p["level"] = HIGH if p["file"] or p["from"] else min([c.level for c in own] + [INFO])
+            points = sum(x[0] for x in p["cmd"])
+            p["level"] = min(p["level"], HIGH if points >= 60 else MEDIUM if points >= 35 else LOW if points >= 15 else INFO)
             why = [(60, "This program was downloaded in this capture")] if p["file"] else [(45, "Started by %s, which was downloaded in this capture" % p["from"]["name"])] if p["from"] else \
-                [(x, w + " (%s)" % ep(c.server)) for x, w, c in sorted({(x, w): (x, w, c) for c in own for x, w in c.why if c.level <= MEDIUM}.values(), key=lambda z: -z[0])[:5]]
+                [(x, w + " (%s)" % ep(c.server)) for x, w, c in sorted({(x, w): (x, w, c) for c in own for x, w in c.why if c.level <= MEDIUM and "command line " not in w}.values(), key=lambda z: -z[0])[:5]]
+            why += [(pts, "Its command line " + w) for pts, w, _ in p["cmd"]]
             t = p["start"] if p["start"] and cap.start and cap.start - 1 <= p["start"] <= cap.end + 1 else None
             seen = min((c.first for c in p["conns"]), default=cap.start)
             parent = next((q for q in cap.procs if q["pid"] == p["ppid"]), None)
             self.proc_rec[id(p)] = self.rec("process", t or seen, p["level"], "%s (PID %d) %s" % (p["name"], p["pid"], "started" if t else "first seen on the network"),
-                dict(process=p["name"], pid=p["pid"], ppid=p["ppid"], parent=parent["name"] if parent else "", user=p["user"], path=p["path"], cmdline=p["cmdline"],
+                dict(process=p["name"], pid=p["pid"], ppid=p["ppid"], parent=parent["name"] if parent else "", user=p["user"], path=p["path"], cmdline=p["cmdline"], decoded=p["decoded"],
                      started=stamp(p["start"]) if p["start"] else "", connections=len(p["conns"]), server=sorted({c.server[0] for c in p["conns"]})[:200],
                      frame=p["frame"] if p["numbered"] and cap.old_numbers else None), why=why)
         for c in cap.conns:
@@ -1002,12 +1048,158 @@ class Analysis:
         for f in self.files:
             f["rec"] = order[f["rec"]]
 
+    # ---- the attack story ----
+    def story(self):
+        """Follow the trail from the first suspicious thing. A link is "confirmed" only when a recorded ID proves it: a PID, a parent PID,
+        or the connection itself. A shared address, a matching name, or timing makes it "inferred"."""
+        cap, steps, gaps, done, bad, queue = self.cap, {}, [], {}, {}, []
+        users = defaultdict(list)
+        for c in cap.conns:
+            users[c.server[0]].append(c)
+        nm = lambda p: "%s (PID %d)" % (p["name"], p["pid"])
+
+        def add(key, t, r, title, link, sure, tech="", notes=()):
+            steps.setdefault(key, dict(t=round(t * 1000, 3), r=r, title=title, link=link, sure=sure, tech="%s %s" % (tech, TECH[tech]) if tech else "", notes=list(notes)))
+
+        def taint(ip, port, what):
+            if ip not in bad and not group_addr(ip):
+                bad[ip] = (port, what)
+
+        def program(p, link, sure, full, tech=""):
+            """full: we follow everything it did. Otherwise only what touches the attack, because the program itself may be legitimate."""
+            if id(p) in done:
+                return
+            done[id(p)] = full
+            queue.append(p)
+            seen = min((c.first for c in p["conns"]), default=cap.start)
+            began = p["start"] if p["start"] and cap.start - 1 <= p["start"] <= cap.end + 1 else None
+            if full or p["cmd"]:
+                notes = ["Its command line " + w for _, w, _ in p["cmd"]] + (["Files named in the command: " + ", ".join(p["names"][:5])] if p["names"] and p["cmd"] else [])
+                add(("p", id(p)), began or seen, self.proc_rec[id(p)], "%s %s" % (nm(p), "started" if began else "was running"), link, sure, tech or (p["cmd"][0][2] if p["cmd"] else ""), notes)
+            if p["ppid"] is not None and not p["file"] and (full or p["cmd"]) and not any(q["pid"] == p["ppid"] for q in cap.procs):
+                gaps.append("PID %d started %s, but that program isn't in the capture. Sysmon event ID 1 or EDR would name it." % (p["ppid"], nm(p)))
+
+        def connection(cs, link, sure, tech=""):
+            """One step for all of a program's connections to the same place."""
+            c, p = cs[0], cs[0].proc
+            if ("c", c.id) in steps:
+                return
+            up, down, notes = sum(x.h[x.client].bytes for x in cs), sum(x.h[x.server].bytes for x in cs), []
+            if len(cs) > 1:
+                notes.append("%d connections in all, the last at +%.1f s" % (len(cs), cs[-1].first - cap.start))
+            notes += [w for w in dict.fromkeys(w for x in cs for _, w in x.why) if w.startswith(("Repeats", "A Windows program was sent"))]
+            sh = next((x for x in cs if hasattr(x, "shell")), None)
+            who, to = nm(p) if p else c.client[0], ep(c.server) + (" (%s)" % c.name if c.name else "")
+            sends = up > down and p and any(t == "T1048" for _, _, t in p["cmd"])
+            if sh:
+                typed = [x.strip() for x in sh.data(1 - sh.shell)[:20000].decode("utf-8", "replace").replace("\0", "").splitlines()]
+                typed = [x[:120] for x in dict.fromkeys(typed) if x and x.isprintable()]
+                notes += ["Commands seen: " + "; ".join(typed[:8]) + (" and %d more" % (len(typed) - 8) if len(typed) > 8 else "")] if typed else []
+                title, tech = "A command-line session ran between %s and %s" % (who, to), "T1059"
+            elif sends:
+                title, tech = "%s sent %s to %s" % (who, size(up), to), "T1048.003" if c.service == "http" else "T1048"
+            else:
+                title = "%s connected to %s" % (who, to) if c.h[c.server].bytes or c.state not in ("no answer", "refused") else "%s tried to reach %s, with no answer" % (who, to)
+                tech = tech or ("T1571" if c.proto == "tcp" and c.server[1] not in COMMON else "")
+            add(("c", c.id), c.first, self.conn_rec[c.id], title, link, sure, tech, notes)
+            if not sh and c.service == "unknown" and down and c.points >= 35 and not sends:
+                gaps.append("The contents of the connection to %s aren't readable, so what was done over it isn't known." % ep(c.server))
+
+        def groups(cs):
+            g = {}
+            for c in cs:
+                if c.service not in ("dns", "mdns", "llmnr", "dhcp", "ssdp", "netbios", "icmp") and not group_addr(c.server[0]) and c.id not in self.scanned:
+                    g.setdefault((id(c.proc), c.server), []).append(c)
+            return g.values()
+
+        def spread():
+            while queue:
+                p = queue.pop(0)
+                for cs in groups(p["conns"]):
+                    c = cs[0]
+                    odd = c.proto == "tcp" and c.server[1] not in COMMON
+                    if any(w.startswith("Delivered") for x in cs for _, w in x.why):
+                        continue
+                    if done[id(p)] or (p["cmd"] and odd):
+                        connection(cs, "The packets carry this program's PID", "confirmed")
+                        if odd or not (c.name or c.looked):
+                            taint(c.server[0], c.server[1], nm(p) + " connected to it")
+                for q in cap.procs:
+                    if q["ppid"] == p["pid"] and q is not p and done[id(p)] and (not q["start"] or not p["start"] or q["start"] >= p["start"]):
+                        program(q, "Its parent PID is %s" % nm(p), "confirmed", True)
+                if not queue:
+                    shared()
+
+        def shared():
+            for ip, (port, what) in list(bad.items()):
+                for cs in groups(users[ip]):
+                    c, p = cs[0], cs[0].proc
+                    if ("c", c.id) in steps or any(w.startswith("Delivered") for x in cs for _, w in x.why) or (p and id(p) in done and done[id(p)]):
+                        continue
+                    if c.service == "tls" and c.server[1] != port:
+                        continue  # shared hosting: another site can sit on the same address
+                    same = "Same address%s: %s" % (" and port" if c.server[1] == port else "", what)
+                    if not p:
+                        connection(cs, same, "inferred")
+                        continue
+                    if any(f["c"].proc is p for f in self.files if f["risky"]):
+                        continue  # the browser that fetched the file is the victim's, not the attacker's
+                    if p["name"].lower() in SYSTEM_EXES and re.match(r"[a-z]:\\windows\\", p["path"], re.I):
+                        connection(cs, same + ". A Windows program has no normal reason to go there, so the malware may have moved into it", "inferred", "T1055")
+                        gaps.append("Injection into %s is a guess based on the shared address. Sysmon event IDs 8 and 10, a memory image, or EDR could prove it." % nm(p))
+                    else:
+                        connection(cs, same, "inferred")
+                    program(p, same, "inferred", False)
+
+        seeds = [f for f in self.files if f["risky"]]
+        ran = [f for f in seeds if any(p["file"] is f for p in cap.procs)]
+        for f in ran or seeds:
+            c, site = f["c"], f["web"]["host"]
+            host = re.sub(r":\d+$", "", site).lower()
+            d = next((r for r in self.recs if r["k"] == "dns" and r["f"].get("name", "").lower() == host and r["t"] <= c.first * 1000), None)
+            if d:
+                add(("d", host), d["t"] / 1000, d["i"], "%s looked up %s" % (d["f"].get("process") or d["f"]["client"], host), "The download came from this name", "confirmed")
+            add(("f", c.id, f["name"]), c.first, f["rec"], "%s downloaded %s from %s" % (nm(c.proc) if c.proc else c.client[0], f["name"], site), "The file is in the capture", "confirmed", "",
+                ["%s, %s, SHA-256 %s" % (f["type"], size(f["size"]), f["sha256"])])
+            taint(c.server[0], c.server[1], "%s was downloaded from it" % f["name"])
+            for p in cap.procs:
+                if p["file"] is f:
+                    program(p, "Its name matches the downloaded file. Comparing the SHA-256 on the computer would prove it", "inferred", True, "T1204.002")
+        for p in cap.procs:
+            if sum(x[0] for x in p["cmd"]) >= 60:
+                program(p, "Its command line is suspicious on its own", "inferred" if seeds else "confirmed", False)
+        for c in self.shells:
+            if ("c", c.id) not in steps and not (c.proc and c.proc.get("from")):
+                connection([c], "The session is readable in the capture", "confirmed")
+                taint(c.server[0], c.server[1], "a command-line session ran over it")
+        if not steps:
+            for cs in groups(sorted((c for c in cap.conns if c.points >= 60), key=lambda c: c.first)):
+                connection(cs, "It scored high for being unusual", "inferred")
+                taint(cs[0].server[0], cs[0].server[1], "an unusual connection went to it")
+        shared()
+        spread()
+        if steps:  # what's left on the same computer, after it began
+            began, homes = min(s["t"] for s in steps.values()) / 1000, {cap.conns[self.recs[s["r"]]["c"]].client[0] for s in steps.values() if self.recs[s["r"]]["c"] is not None}
+            for cs in groups(c for c in cap.conns if c.points >= 35 and c.first >= began and c.client[0] in homes):
+                if ("c", cs[0].id) not in steps and not (cs[0].proc and id(cs[0].proc) in done) and not any(w.startswith("Delivered") for x in cs for _, w in x.why):
+                    connection(cs, "Same computer, after the attack began, and unusual", "inferred")
+            for a, what, cs in self.scans:
+                if a in homes or a in bad:
+                    add(("s", a, what), cs[0].first, self.conn_rec[cs[0].id], "%s tried %s" % (a, what), "Many failed connections from one computer in the capture" if a in bad else "Same computer as the rest of the attack", "inferred", "T1046")
+        out = sorted(steps.values(), key=lambda s: (s["t"], s["r"]))
+        return dict(steps=out[:80], more=max(0, len(out) - 80), gaps=list(dict.fromkeys(gaps))[:10])
+
     def answers(self):
         """Plain answers to the questions people ask first. Each line: text, record to open, search to run."""
         cap, out = self.cap, []
 
         def card(q, lines, none, note=""):
             out.append(dict(q=q, a=[dict(t=t, r=r, s=s) for t, r, s in lines[:8]], more=max(0, len(lines) - 8), none=none, note=note))
+        st = self.story()["steps"]
+        if st:
+            n = sum(s["sure"] == "confirmed" for s in st)
+            out.append(dict(q="What happened, in order?", a=[dict(t="%d linked steps, from +%.0f s to +%.0f s. %d confirmed, %d inferred. Open the attack story"
+                       % (len(st), st[0]["t"] / 1000 - cap.start, st[-1]["t"] / 1000 - cap.start, n, len(st) - n), r=None, s="", tab="story")], more=0, none="", note=""))
         L = []
         for p in sorted(cap.procs, key=lambda p: (not p["file"], not p["from"], p["level"], p["frame"])):
             if p["level"] <= MEDIUM:
@@ -1092,7 +1284,7 @@ def write_dashboard(an, path, label, digest):
     cap = an.cap
     meta = dict(label=label, case_id=digest[:16], version=VERSION, packets=cap.packets, start=(cap.start or 0) * 1000, warnings=cap.reader.warnings,
                 app=cap.reader.meta["app"], os=cap.reader.meta["os"], attributed=cap.attributed, processes=len(cap.procs))
-    raw = json.dumps(dict(meta=meta, answers=an.answers(), recs=an.recs, streams=an.streams()), separators=(",", ":")).encode("utf-8", "replace")
+    raw = json.dumps(dict(meta=meta, answers=an.answers(), story=an.story(), recs=an.recs, streams=an.streams()), separators=(",", ":")).encode("utf-8", "replace")
     data = base64.b64encode(gzip.compress(raw, 6)).decode()
     sri = "sha256-" + base64.b64encode(hashlib.sha256(js.encode()).digest()).decode()
     page = page.replace("__TITLE__", html.escape("pcap_triage: " + label)).replace("__SCRIPT_HASH__", sri)

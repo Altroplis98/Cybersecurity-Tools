@@ -1,4 +1,4 @@
-# pcap_triage (v1.0.1)
+# pcap_triage (v1.1.0)
 
 Turns a packet capture into one interactive, offline dashboard that answers the usual questions: who talked to whom, what was downloaded, and which program did it.
 
@@ -20,6 +20,7 @@ Start on **Quick answers**. Click any line to see the evidence behind it.
 
 | To answer | Go to |
 |---|---|
+| What happened, in order? | **Attack story** |
 | Which program connected there? What's its PID, parent, user, or command line? | **Programs**, or the detail panel of any connection |
 | What was downloaded, from where, and what's its hash? | **Files** |
 | Which IP or port looks wrong? | **Connections**, sorted by **Score** |
@@ -32,6 +33,19 @@ Start on **Quick answers**. Click any line to see the evidence behind it.
 - **Full screen:** press `F` or use the button at the top of the detail panel to read long command lines and contents. `Esc` goes back.
 - **+ sec** matches Wireshark's default Time column, and **Copy Wireshark filter** takes you to the same packets there.
 - **My timeline:** give rows a verdict and a note, then export them as CSV or Markdown.
+
+## Attack story
+This tab follows the trail from the first suspicious thing, such as a downloaded program, and lists the steps in time order. It follows PIDs, parent PIDs, and shared addresses.
+
+Every step says why it's linked:
+- **Confirmed:** a recorded ID proves the link, such as a PID, a parent PID, or the connection itself.
+- **Inferred:** a shared address, a matching name, or timing suggests it.
+
+It also lists what the capture can't show and what evidence would settle it. Treat it as a starting point: click a step to check it, choose **Not part of this** to remove it, then add the rest to **My timeline** or export it.
+
+Command lines are checked for things like uploads, downloads, password dumping, and deleted backups. PowerShell commands hidden with `-EncodedCommand` are decoded and shown.
+
+Without process records the story still works, but more of its links are inferred.
 
 ## Which program made a connection
 Wireshark 5 can record this while capturing, in `.pcapng` files only ([format](https://wiki.wireshark.org/Development/PcapngCustom)). When it's there, pcap_triage links each connection to its program and PID. When it isn't, the dashboard says so.
@@ -53,6 +67,7 @@ A score means **unusual, look here**. It never means proven malicious. Every sco
 | 20 | Unusual port, or repeats on a steady timer |
 | 15 | Runs from a folder malware often uses, starts soon after a download, or sends far more than it receives |
 | 10 | No DNS lookup for that address first |
+| 15 to 50 | The program's command line does something attackers often do |
 
 High is 60 or more, medium 35, low 20. Scans count as medium.
 
@@ -69,6 +84,7 @@ The results folder has `dashboard.html`, a CSV for each kind of record, and `man
 ## Limits
 - It doesn't decrypt anything. For HTTPS you get the site name, sizes, and times.
 - QUIC (HTTP/3) connections are listed without site names.
+- The attack story can miss steps or link something harmless, especially on shared or hosted addresses.
 - It doesn't use detection rules. Run Suricata alongside it for known threats.
 - Files are pulled from HTTP only, not SMB, FTP, or email.
 - Later pieces of fragmented IP packets are skipped and counted in the manifest.
