@@ -24,20 +24,58 @@ python exposure_mapper.py -d example.com --passive --authorized
 ```
 Output folder: `dashboard.html`, `findings.csv` (ticket-ready: stable ID, priority, SLA, owner, status, CSF/CIS), `services.csv`, `hosts.csv`, `exposure_report.json` (use as the next run's `--baseline`).
 
-Key flags: `--only-owned-ips` (port-scan only your CIDRs), `--exclude`, `--ports default|web|list`, `--auth-checks` (opt-in anonymous FTP test), `--no-feeds` (skip CISA KEV / EPSS download), `--ipv6`, `--wordlist`.
+See [all flags](#all-flags) and [Windows (PowerShell)](#windows-powershell).
+
+### Windows (PowerShell)
+Needs [Python](https://www.python.org/downloads/windows/) 3.9+ and [Git](https://git-scm.com/download/win).
+```powershell
+git clone https://github.com/Altroplis98/Cybersecurity-Tools.git
+cd Cybersecurity-Tools\exposure_mapper
+py -m pip install dnspython cryptography
+py exposure_mapper.py --demo
+
+# Open the newest report
+Invoke-Item (Get-ChildItem reports\*\dashboard.html | Sort-Object LastWriteTime | Select-Object -Last 1)
+```
+Keep each command on one line: the `\` line breaks in the examples above are for Linux and macOS.
 
 ## Shodan enrichment (optional)
 `--shodan` looks up your in-scope IPs in Shodan, which can reveal UDP services and non-standard ports the built-in list misses. It uses existing Shodan records only: no Shodan scans and no query credits.
 
-Set the key as an environment variable for the current session. There is deliberately no key flag, so the key stays out of saved settings and reports.
-```
-# Linux / macOS (prompts, nothing saved in shell history)
-read -rs SHODAN_API_KEY && export SHODAN_API_KEY
-# PowerShell 7+
-$env:SHODAN_API_KEY = Read-Host -MaskInput "Shodan key"
+### Set your API key
+1. Copy your key from [account.shodan.io](https://account.shodan.io).
+2. Set it as the `SHODAN_API_KEY` environment variable. These commands prompt for it, so it never lands in your shell history.
 
-python exposure_mapper.py -d example.com --shodan --authorized
+**Windows PowerShell**
+```powershell
+$env:SHODAN_API_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Shodan key' -AsSecureString)).Password
 ```
+**Linux / macOS**
+```bash
+read -rs SHODAN_API_KEY && export SHODAN_API_KEY
+```
+3. Run with `--shodan` in the same window:
+```
+python exposure_mapper.py -d example.com --shodan --passive --authorized   # no port scan
+python exposure_mapper.py -d example.com --shodan --authorized             # also confirms Shodan's extra ports live
+```
+The key lasts until you close the window. There is deliberately no key flag, so the key stays out of saved settings and reports. **Never put it in a script, a command or a file in this repo.** If it leaks, reset it in your Shodan account.
+
+<details><summary>Optional: store the key encrypted on Windows</summary>
+
+One-time setup (prompts for the key and a vault password):
+```powershell
+Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
+Register-SecretVault -Name LocalStore -ModuleName Microsoft.PowerShell.SecretStore -DefaultVault
+Set-Secret -Name ShodanKey
+```
+Then in each new window:
+```powershell
+$env:SHODAN_API_KEY = Get-Secret ShodanKey -AsPlainText
+```
+</details>
+
+### How it behaves
 - **No key, or a rejected key:** falls back to Shodan's keyless InternetDB (weekly data, no dates; check Shodan's terms for commercial use).
 - **Extra TCP ports** are added to the live scan for IPs already being scanned. An explicit `--ports` list is never widened, and shared CDN/SaaS IPs are skipped.
 - **Unconfirmed items** are marked "needs validation" and capped at P2, even for a KEV match. Records older than 90 days are capped at low severity.
@@ -68,6 +106,57 @@ python exposure_mapper.py --domains-file reports/<run>/related_domains.txt --aut
 ```
 Flags: `--org-name "Legal Name Inc"` (repeatable), `--scan-related` (also scan high-confidence domains found before the scan; capped by `--max-related`, default 10), `--no-related`, `--no-tld-variants`.
 Vendors and platforms (CDNs, Microsoft, Okta, Mimecast, HubSpot, Marketo, hosting providers, social media) are filtered out. **Always confirm ownership before scanning a candidate.** Paid reverse-WHOIS is not used, so a domain with no shared certificate, tenant or link can still be missed.
+
+## All flags
+Repeatable flags can be used more than once. `-h` prints this list.
+
+| Flag | What it does | Default |
+|---|---|---|
+| **Scope** | | |
+| `-d`, `--domain` | Root domain in scope (repeatable) | |
+| `--domains-file` | File with one root domain per line | |
+| `--cidr` | IP range you own (repeatable) | |
+| `--only-owned-ips` | Port-scan only IPs inside `--cidr` | off |
+| `--exclude` | Hostname suffix or IP to skip (repeatable) | |
+| `--ipv6` | Also scan resolved IPv6 addresses | off |
+| `--authorized` | **Required** (except `--demo`): confirms you may test these targets | |
+| **Scan type** | | |
+| `--demo` | Sample report from fictional data, no network | |
+| `--passive` | No port scans or HTTP/TLS probes | off |
+| `--ports` | `default`, `web`, or a list such as `22,443,8000-8100` | `default` |
+| `--auth-checks` | Test anonymous FTP login (may trigger alerts) | off |
+| `--no-web-checks` | Skip sensitive-path and VPN path checks | |
+| `--no-legacy-tls` | Skip TLS 1.0/1.1 tests | |
+| **Shodan** | | |
+| `--shodan` | Look up in-scope IPs in Shodan (key from `SHODAN_API_KEY`) | off |
+| `--shodan-max-ips` | Cap on Shodan lookups | 256 |
+| **Discovery** | | |
+| `--wordlist` | Extra subdomain words, one per line | |
+| `--no-brute` | Skip DNS wordlist discovery | |
+| `--no-ct` | Skip Certificate Transparency lookups | |
+| `--no-m365` | Skip Microsoft 365 tenant lookups | |
+| `--org-name` | Legal organization name on certificates (repeatable) | auto |
+| `--no-related` | Skip related-domain discovery | |
+| `--scan-related` | Also scan high-confidence related domains | off |
+| `--max-related` | Cap for `--scan-related` | 10 |
+| `--no-tld-variants` | Skip brand checks on other TLDs | |
+| **Report** | | |
+| `--org` | Organization name on the report | first domain |
+| `--baseline` | Previous `exposure_report.json` to compare against | |
+| `--engagement-id` | Change ticket or engagement reference | |
+| `--approved-by` | Who authorized the scan | |
+| `--no-feeds` | Skip the CISA KEV and EPSS download | |
+| `-o`, `--out` | Output folder | `reports` |
+| `-q`, `--quiet` | Hide progress messages | off |
+| **Tuning** | | |
+| `--threads` | Concurrent connections (lower it for sensitive firewalls) | 50 |
+| `--timeout` | TCP connect timeout, seconds | 2 |
+| `--dns-timeout` | DNS query timeout, seconds | 4 |
+| `--resolver` | DNS resolver IP (repeatable) | system |
+| `--max-hosts` | Cap on hostnames | 2000 |
+| `--max-ips` | Cap on addresses per CIDR | 4096 |
+| `--max-vhosts` | Hostnames probed per IP and port | 4 |
+| `--service-budget` | Max seconds of web checks per service | 90 |
 
 ## What it checks
 | Area | Checks |
